@@ -1,0 +1,187 @@
+@page "/add"
+@rendermode InteractiveServer
+@inject IDiary Diary
+@inject IRecipes Recipes
+@inject Clock Clock
+@inject NavigationManager Navigation
+@using NutriLog.Features.Barcode
+
+<PageTitle>NutriLog · Add food</PageTitle>
+
+<nav class="back-nav">
+    <a href="@DiaryUrls.Day(date)">‹ @DiaryUrls.DayTitle(date, Clock.Today)</a>
+</nav>
+<h1>@Heading</h1>
+
+@if (recipe is not null)
+{
+    <ServingsForm Name="@recipe.Name" Snapshot="recipe.Snapshot" InitialAmount="InitialRecipeAmount" InitialTime="now" @bind-Date="entryDate" SubmitLabel="Add" OnSubmit="AddRecipeAsync">
+        <a class="button" href="@DiaryUrls.Add(date)">Other food</a>
+    </ServingsForm>
+}
+else if (food is not null)
+{
+    <AmountForm Food="food" Initial="InitialAmount" InitialTime="now" @bind-Date="entryDate" SubmitLabel="Add" OnSubmit="AddAsync">
+        <a class="button" href="@DiaryUrls.Add(date)">Other food</a>
+        @if (NutriLog.Features.Foods.Foods.IsEditable(food.Source))
+        {
+            <a class="button" href="@FoodUrls.Edit(food.Id, date)">Edit food</a>
+        }
+    </AmountForm>
+}
+else
+{
+    <section class="card search">
+        <input type="search" class="search-input" placeholder="Search foods" aria-label="Search foods" autocomplete="off"
+               @bind="query" @bind:event="oninput" @bind:after="SearchAsync" />
+        @if (recipeMatches is { Count: > 0 })
+        {
+            <p class="muted search-hint">Recipes</p>
+            <ul class="matches recipe-matches">
+                @foreach (var match in recipeMatches)
+                {
+                    <li>
+                        <a href="@RecipeUrls.AddToDay(date, match.Id)">
+                            <span class="match-name">@match.Name</span>
+                            <span class="match-details muted">Recipe · @NutrientFormat.WithUnit(match.EnergyPerServing, "kcal")/serving</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        @if (matches is { Count: > 0 })
+        {
+            @if (string.IsNullOrWhiteSpace(query))
+            {
+                <p class="muted search-hint">Recent and frequent</p>
+            }
+            <ul class="matches">
+                @foreach (var match in matches)
+                {
+                    <li>
+                        <a href="@DiaryUrls.Add(date, match.Id)">
+                            <span class="match-name">@match.Name</span>
+                            <span class="match-details muted">@Details(match)</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        else if (matches is not null)
+        {
+            <p class="muted search-hint">@(string.IsNullOrWhiteSpace(query) ? "Search for a food to add." : "No food found.")</p>
+        }
+        <a class="add-link" href="@BarcodeUrls.Scan(date)">+ Scan a barcode</a>
+        <a class="add-link" href="@DiaryUrls.NewFood(date)">+ New food from a label</a>
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "food")]
+    public int? FoodId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "recipe")]
+    public int? RecipeId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "amount")]
+    public double? AmountQuantity { get; set; }
+
+    [SupplyParameterFromQuery(Name = "portion")]
+    public int? PortionId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "servings")]
+    public double? Servings { get; set; }
+
+    [SupplyParameterFromQuery(Name = "grams")]
+    public double? Grams { get; set; }
+
+    // The day the page was opened from, for the way back; entries go to entryDate, which starts at today.
+    DateOnly date;
+    DateOnly? entryDate;
+    TimeOnly now;
+    FoodChoice? food;
+    RecipeDetails? recipe;
+    IReadOnlyList<RecipeMatch>? recipeMatches;
+    string query = "";
+    IReadOnlyList<FoodMatch>? matches;
+    int searchVersion;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        date = DiaryUrls.ParseDate(DateText) ?? Clock.Today;
+        entryDate = Clock.Today;
+        now = Clock.Now;
+        food = FoodId is { } id ? await Diary.GetFoodAsync(id) : null;
+        recipe = RecipeId is { } recipeId ? await Recipes.GetAsync(recipeId) : null;
+        if (food is null && recipe is null && matches is null)
+            await SearchAsync();
+    }
+
+    async Task SearchAsync()
+    {
+        // Results of an older, slower search must not replace those of the latest keystroke.
+        var version = ++searchVersion;
+        var found = await Diary.SearchFoodsAsync(query);
+        // Recipes only for a query, so the recent foods stay first when the box is empty.
+        IReadOnlyList<RecipeMatch> foundRecipes = string.IsNullOrWhiteSpace(query) ? [] : await Recipes.SearchAsync(query);
+        if (version == searchVersion)
+            (matches, recipeMatches) = (found, foundRecipes);
+    }
+
+    async Task AddAsync((TimeOnly Time, EntryAmount Amount) input)
+    {
+        var day = entryDate!.Value;
+        await Diary.AddEntryAsync(day, input.Time, food!.Id, input.Amount);
+        Navigation.NavigateTo(DiaryUrls.Day(day));
+    }
+
+    async Task AddRecipeAsync((TimeOnly Time, RecipeAmount Amount) input)
+    {
+        var day = entryDate!.Value;
+        await Recipes.LogAsync(day, input.Time, recipe!.Id, input.Amount);
+        Navigation.NavigateTo(DiaryUrls.Day(day));
+    }
+
+    string Heading => entryDate is { } day ? $"Add to {DiaryUrls.DayTitle(day, Clock.Today).ToLowerInvariant()}" : "Add food";
+
+    // From "add again": the amount of the entry it repeats, unless it doesn't fit the food.
+    EntryAmount? InitialAmount =>
+        AmountQuantity is { } q && double.IsFinite(q) && q > 0 && (PortionId is not { } id || food!.Portions.Any(p => p.Id == id))
+            ? new EntryAmount(q, PortionId)
+            : null;
+
+    RecipeAmount InitialRecipeAmount
+    {
+        get
+        {
+            if (Grams is { } g && double.IsFinite(g) && g > 0)
+                return RecipeAmount.InGrams(g);
+            return RecipeAmount.InServings(Servings is { } s && double.IsFinite(s) && s > 0 ? s : 1);
+        }
+    }
+
+    public static string Details(FoodMatch match)
+    {
+        var parts = new List<string>();
+        if (match.Recent)
+            parts.Add("Recent");
+        parts.Add(SourceName(match.Source));
+        if (match.EnergyPer100 is { } kcal)
+        {
+            var unit = match.Basis == FoodBasis.Millilitres ? "ml" : "g";
+            parts.Add($"{NutrientFormat.Amount(kcal)} kcal/100 {unit}");
+        }
+        return string.Join(" · ", parts);
+    }
+
+    public static string SourceName(FoodSource source) => source switch
+    {
+        FoodSource.Nevo => "NEVO",
+        FoodSource.UsdaFoundation or FoodSource.UsdaSrLegacy => "USDA",
+        FoodSource.Off => "Open Food Facts",
+        _ => "Own"
+    };
+}

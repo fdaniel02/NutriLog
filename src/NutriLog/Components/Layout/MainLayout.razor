@@ -1,6 +1,19 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
-@Body
+<header class="app-header">
+    <a class="brand" href="">NutriLog</a>
+    <nav class="app-nav" aria-label="Main">
+        <NavLink href="" Match="NavLinkMatch.All">Diary</NavLink>
+        <NavLink href="recipes">Recipes</NavLink>
+        <NavLink href="targets">Targets</NavLink>
+    </nav>
+</header>
+
+<main class="page">
+    @Body
+</main>
+
+<SourceFooter />
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
