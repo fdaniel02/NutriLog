@@ -15,9 +15,7 @@ public static class Telemetry
     public static readonly ActivitySource ActivitySource = new(Name);
 
     static readonly string[] BlazorSources = ["Microsoft.AspNetCore.Components", "Microsoft.AspNetCore.Components.Server.Circuits"];
-    // Not Microsoft.AspNetCore.Components.Lifecycle: its histograms per component are over a thousand series that
-    // nothing reads, and Grafana Cloud's free tier allows 10k in all.
-    public static readonly IReadOnlyList<string> BlazorMeters = ["Microsoft.AspNetCore.Components", "Microsoft.AspNetCore.Components.Server.Circuits"];
+    const string BlazorLifecycleMeter = "Microsoft.AspNetCore.Components.Lifecycle";
 
     // Only with a collector to send to: without one, the OTLP exporter keeps failing against localhost:4317.
     public static IServiceCollection AddAppTelemetry(this IServiceCollection services, IConfiguration configuration)
@@ -44,8 +42,11 @@ public static class Telemetry
                 .AddProcessor<SpanNames>())
             .WithMetrics(metrics => metrics
                 .AddMeter(Name)
-                .AddMeter([.. BlazorMeters])
                 .AddAspNetCoreInstrumentation()
+                // AddAspNetCoreInstrumentation adds all of ASP.NET Core's meters, Blazor's included, so only a view can
+                // leave one out. The lifecycle meter's histograms per component are over a thousand series that nothing
+                // reads, and Grafana Cloud's free tier allows 10k in all.
+                .AddView(instrument => instrument.Meter.Name == BlazorLifecycleMeter ? MetricStreamConfiguration.Drop : null)
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation()
                 .AddNpgsqlInstrumentation())

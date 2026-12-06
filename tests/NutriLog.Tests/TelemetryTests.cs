@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,12 +12,14 @@ namespace NutriLog.Tests;
 
 public class TelemetryTests
 {
-    static ServiceProvider Services(params (string Key, string Value)[] settings)
+    static ServiceProvider Services(params (string Key, string Value)[] settings) => AppTelemetry(settings).BuildServiceProvider();
+
+    static IServiceCollection AppTelemetry(params (string Key, string Value)[] settings)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings.Select(s => new KeyValuePair<string, string?>(s.Key, s.Value)))
             .Build();
-        return new ServiceCollection().AddLogging().AddAppTelemetry(configuration).BuildServiceProvider();
+        return new ServiceCollection().AddLogging().AddAppTelemetry(configuration);
     }
 
     [Fact]
@@ -60,10 +63,26 @@ public class TelemetryTests
     }
 
     [Fact]
-    public void Blazor_lifecycle_metrics_are_left_out()
+    public void Blazor_lifecycle_metrics_are_dropped_and_the_other_Blazor_metrics_kept()
     {
-        Assert.DoesNotContain("Microsoft.AspNetCore.Components.Lifecycle", Telemetry.BlazorMeters);
-        Assert.Contains("Microsoft.AspNetCore.Components.Server.Circuits", Telemetry.BlazorMeters);
+        var exported = new List<Metric>();
+        var serviceCollection = AppTelemetry(("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4317"));
+        serviceCollection.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddInMemoryExporter(exported));
+        using var services = serviceCollection.BuildServiceProvider();
+        var meterProvider = services.GetRequiredService<MeterProvider>();
+
+        using var lifecycle = new Meter("Microsoft.AspNetCore.Components.Lifecycle");
+        using var components = new Meter("Microsoft.AspNetCore.Components");
+        using var circuits = new Meter("Microsoft.AspNetCore.Components.Server.Circuits");
+        lifecycle.CreateHistogram<double>("aspnetcore.components.update_parameters.duration").Record(1);
+        components.CreateHistogram<double>("aspnetcore.components.handle_event.duration").Record(1);
+        circuits.CreateUpDownCounter<long>("aspnetcore.components.circuit.active").Add(1);
+        meterProvider.ForceFlush();
+
+        var names = exported.Select(m => m.Name).ToList();
+        Assert.DoesNotContain("aspnetcore.components.update_parameters.duration", names);
+        Assert.Contains("aspnetcore.components.handle_event.duration", names);
+        Assert.Contains("aspnetcore.components.circuit.active", names);
     }
 
     [Fact]
