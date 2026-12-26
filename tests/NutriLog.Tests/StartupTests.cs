@@ -84,6 +84,21 @@ public sealed class StartupTests : IDisposable
     }
 
     [Fact]
+    public async Task Rendering_a_page_logs_no_section_render_mode_warning()
+    {
+        var logs = new FakeLogCollector();
+        using var app = factory.WithWebHostBuilder(b => b
+            .ConfigureLogging(l => l.AddProvider(new FakeLoggerProvider(logs))));
+        using var client = app.CreateClient();
+
+        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEmpty(logs.GetSnapshot());
+        Assert.DoesNotContain(logs.GetSnapshot(), r => r.Category == "Microsoft.AspNetCore.Components.Sections.SectionRegistry");
+    }
+
+    [Fact]
     public async Task Pages_retry_database_outages_but_the_migration_does_not()
     {
         var pages = factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
