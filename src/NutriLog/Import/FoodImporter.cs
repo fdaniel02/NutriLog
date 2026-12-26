@@ -7,7 +7,7 @@ public sealed record ImportResult(int Added, int Updated, int Unchanged, int Rem
 
 // Brings a source's foods in line with a dataset, in one transaction. Foods are matched by source id, so a new
 // release updates them in place and diary entries keep pointing at the same food. Foods gone from the release are
-// removed, unless a recipe or the diary uses them. Only imported portions are touched; portions added by hand stay.
+// removed, unless starred or used by a recipe or the diary. Only imported portions are touched; portions added by hand stay.
 public sealed class FoodImporter(IDbContextFactory<AppDbContext> dbFactory, TimeProvider time)
 {
     public async Task<ImportResult> ImportAsync(ImportedDataset data, CancellationToken cancellationToken = default)
@@ -62,7 +62,7 @@ public sealed class FoodImporter(IDbContextFactory<AppDbContext> dbFactory, Time
 
         foreach (var gone in existing.Values)
         {
-            if (usedFoods.Contains(gone.Id))
+            if (gone.Starred || usedFoods.Contains(gone.Id))
                 kept++;
             else
             {

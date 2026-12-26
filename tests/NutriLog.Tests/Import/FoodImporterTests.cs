@@ -211,4 +211,17 @@ public sealed class FoodImporterTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Contains("1", error.Message);
         Assert.Empty(await FoodsAsync());
     }
+
+    [Fact]
+    public async Task A_starred_food_keeps_its_star_also_when_gone_from_the_release()
+    {
+        await importer.ImportAsync(Nevo(Food("1"), Food("2", "Pear"), Food("3", "Plum")), Ct);
+        await using (var db = await factory.CreateDbContextAsync(Ct))
+            await db.Foods.Where(f => f.SourceId != "3").ExecuteUpdateAsync(s => s.SetProperty(f => f.Starred, true), Ct);
+
+        var result = await importer.ImportAsync(Nevo(Food("1", "Apple, raw")), Ct);
+
+        Assert.Equal(new ImportResult(0, 1, 0, 1, 1), result);
+        Assert.Equal([("Apple, raw", true), ("Pear", true)], (await FoodsAsync()).Select(f => (f.Name, f.Starred)));
+    }
 }

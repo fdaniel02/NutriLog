@@ -442,4 +442,16 @@ public class RecipesTests(PostgresFixture postgres)
             await Assert.ThrowsAsync<InvalidRecipeException>(() =>
                 s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1), foods, Token));
     }
+
+    [Fact]
+    public async Task An_empty_search_lists_every_recipe()
+    {
+        var data = await DiaryData.CreateAsync(postgres);
+        var recipes = new NutriLog.Features.Recipes.Recipes(data.Factory, data.Time);
+        var oats = await data.AddFoodAsync("Oats", []);
+        for (var i = 0; i < 35; i++)
+            await recipes.CreateAsync(new($"Recipe {i:00}", 1, [new(oats.Id, 100)]), Token);
+
+        Assert.Equal(Enumerable.Range(0, 35).Select(i => $"Recipe {i:00}"), (await recipes.SearchAsync("", Token)).Select(r => r.Name));
+    }
 }

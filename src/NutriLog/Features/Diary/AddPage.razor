@@ -34,42 +34,44 @@ else
     <section class="card search">
         <input type="search" class="search-input" placeholder="Search foods" aria-label="Search foods" autocomplete="off"
                @bind="query" @bind:event="oninput" @bind:after="SearchAsync" />
-        @if (recipeMatches is { Count: > 0 })
+        <div class="tabs" role="group" aria-label="Search in">
+            @foreach (var option in Enum.GetValues<Tab>())
+            {
+                <button type="button" class="tab" aria-pressed="@(option == tab ? "true" : "false")" @onclick="() => SelectAsync(option)">@option</button>
+            }
+        </div>
+        @if (matches is { Count: > 0 })
         {
-            <p class="muted search-hint">Recipes</p>
+            <ul class="matches">
+                @foreach (var match in matches)
+                {
+                    <li @key="match.Id">
+                        <a href="@DiaryUrls.Add(date, match.Id)">
+                            <span class="match-name">@match.Name</span>
+                            <span class="match-details muted">@Details(match)</span>
+                        </a>
+                        <StarButton FoodId="match.Id" Name="@match.Name" Starred="match.Starred" StarredChanged="starred => ShowStarred(match.Id, starred)" />
+                    </li>
+                }
+            </ul>
+        }
+        else if (recipeMatches is { Count: > 0 })
+        {
             <ul class="matches recipe-matches">
                 @foreach (var match in recipeMatches)
                 {
                     <li>
                         <a href="@RecipeUrls.AddToDay(date, match.Id)">
                             <span class="match-name">@match.Name</span>
-                            <span class="match-details muted">Recipe · @NutrientFormat.WithUnit(match.EnergyPerServing, "kcal")/serving</span>
+                            <span class="match-details muted">@NutrientFormat.WithUnit(match.EnergyPerServing, "kcal")/serving</span>
                         </a>
                     </li>
                 }
             </ul>
         }
-        @if (matches is { Count: > 0 })
+        else if (matches is not null || recipeMatches is not null)
         {
-            @if (string.IsNullOrWhiteSpace(query))
-            {
-                <p class="muted search-hint">Recent and frequent</p>
-            }
-            <ul class="matches">
-                @foreach (var match in matches)
-                {
-                    <li>
-                        <a href="@DiaryUrls.Add(date, match.Id)">
-                            <span class="match-name">@match.Name</span>
-                            <span class="match-details muted">@Details(match)</span>
-                        </a>
-                    </li>
-                }
-            </ul>
-        }
-        else if (matches is not null)
-        {
-            <p class="muted search-hint">@(string.IsNullOrWhiteSpace(query) ? "Search for a food to add." : "No food found.")</p>
+            <p class="muted search-hint">@NothingFound</p>
         }
         <a class="add-link" href="@BarcodeUrls.Scan(date)">+ Scan a barcode</a>
         <a class="add-link" href="@DiaryUrls.NewFood(date)">+ New food from a label</a>
@@ -98,6 +100,8 @@ else
     [SupplyParameterFromQuery(Name = "grams")]
     public double? Grams { get; set; }
 
+    enum Tab { Recent, Starred, Recipes }
+
     // The day the page was opened from, for the way back; entries go to entryDate, which starts at today.
     DateOnly date;
     DateOnly? entryDate;
@@ -105,6 +109,7 @@ else
     FoodChoice? food;
     RecipeDetails? recipe;
     IReadOnlyList<RecipeMatch>? recipeMatches;
+    Tab tab;
     string query = "";
     IReadOnlyList<FoodMatch>? matches;
     int searchVersion;
@@ -116,7 +121,8 @@ else
         now = Clock.Now;
         food = FoodId is { } id ? await Diary.GetFoodAsync(id) : null;
         recipe = RecipeId is { } recipeId ? await Recipes.GetAsync(recipeId) : null;
-        if (food is null && recipe is null && matches is null)
+        // Also on the way back from a food's form, where its star can have changed.
+        if (food is null && recipe is null)
             await SearchAsync();
     }
 
@@ -124,12 +130,36 @@ else
     {
         // Results of an older, slower search must not replace those of the latest keystroke.
         var version = ++searchVersion;
-        var found = await Diary.SearchFoodsAsync(query);
-        // Recipes only for a query, so the recent foods stay first when the box is empty.
-        IReadOnlyList<RecipeMatch> foundRecipes = string.IsNullOrWhiteSpace(query) ? [] : await Recipes.SearchAsync(query);
+        var found = tab switch
+        {
+            Tab.Recent => await Diary.SearchFoodsAsync(query),
+            Tab.Starred => await Diary.SearchStarredFoodsAsync(query),
+            _ => null
+        };
+        var foundRecipes = tab == Tab.Recipes ? await Recipes.SearchAsync(query) : null;
         if (version == searchVersion)
             (matches, recipeMatches) = (found, foundRecipes);
     }
+
+    Task SelectAsync(Tab selected)
+    {
+        tab = selected;
+        (matches, recipeMatches) = (null, null);
+        return SearchAsync();
+    }
+
+    // Stays listed on the Starred tab without its star, so a mistaken tap can be undone.
+    void ShowStarred(int foodId, bool starred) =>
+        matches = matches?.Select(m => m.Id == foodId ? m with { Starred = starred } : m).ToList();
+
+    string NothingFound => (tab, string.IsNullOrWhiteSpace(query)) switch
+    {
+        (Tab.Recent, true) => "Search for a food to add.",
+        (Tab.Starred, true) => "No starred foods yet.",
+        (Tab.Recipes, true) => "No recipes yet.",
+        (Tab.Recipes, false) => "No recipe found.",
+        _ => "No food found."
+    };
 
     async Task AddAsync((TimeOnly Time, EntryAmount Amount) input)
     {

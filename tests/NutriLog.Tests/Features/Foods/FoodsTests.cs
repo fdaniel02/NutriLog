@@ -130,4 +130,19 @@ public class FoodsTests(PostgresFixture postgres)
         await using var db = await factory.CreateDbContextAsync(Token);
         Assert.Equal("Crackers", (await db.Foods.SingleAsync(f => f.Id == id, Token)).Name);
     }
+
+    [Fact]
+    public async Task Stars_and_unstars_only_the_given_food()
+    {
+        var (foods, factory) = await CreateAsync(postgres);
+        var bar = await foods.CreateOwnAsync(new NewFood("Bar", FoodBasis.Grams, new Dictionary<string, double>(), []), Token);
+        await foods.CreateOwnAsync(new NewFood("Soup", FoodBasis.Grams, new Dictionary<string, double>(), []), Token);
+        await using var db = await factory.CreateDbContextAsync(Token);
+
+        await foods.SetStarredAsync(bar, true, Token);
+        Assert.Equal(["Bar"], await db.Foods.Where(f => f.Starred).Select(f => f.Name).ToListAsync(Token));
+
+        await foods.SetStarredAsync(bar, false, Token);
+        Assert.False(await db.Foods.AnyAsync(f => f.Starred, Token));
+    }
 }

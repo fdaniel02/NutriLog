@@ -1,0 +1,24 @@
+@inject IFoods Foods
+
+<button type="button" class="star-button" aria-label="Star @Name" aria-pressed="@(Starred ? "true" : "false")" @onclick="ToggleAsync">@(Starred ? "★" : "☆")</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public int FoodId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter]
+    public bool Starred { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> StarredChanged { get; set; }
+
+    async Task ToggleAsync()
+    {
+        var starred = !Starred;
+        await Foods.SetStarredAsync(FoodId, starred);
+        await StarredChanged.InvokeAsync(starred);
+    }
+}
