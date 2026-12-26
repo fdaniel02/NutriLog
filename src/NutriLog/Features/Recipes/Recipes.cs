@@ -150,7 +150,7 @@ public sealed class Recipes(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         var (servings, current) = IngredientsOf(entry, recipe);
         var before = current.Where(i => i.Grams is not null).ToDictionary(i => i.FoodId, i => i.Grams!.Value);
         // Recalculating would swap the nutrients it was logged with for the foods' values of today.
-        if (grams.Count == before.Count && grams.All(g => before.TryGetValue(g.Key, out var b) && b.Equals(g.Value)))
+        if (grams.ToHashSet().SetEquals(before))
             return;
 
         var logged = current.Where(i => i.LoggedGrams is not null).ToDictionary(i => i.FoodId, i => i.LoggedGrams!.Value);
