@@ -8,6 +8,8 @@ public interface IDiary
     Task<DiaryDay> GetDayAsync(DateOnly date, CancellationToken cancellationToken = default);
     // Foods used in the last weeks first, most often used first; an empty query returns only those.
     Task<IReadOnlyList<FoodMatch>> SearchFoodsAsync(string? query, CancellationToken cancellationToken = default);
+    // All starred foods by name when the query is empty.
+    Task<IReadOnlyList<FoodMatch>> SearchStarredFoodsAsync(string? query, CancellationToken cancellationToken = default);
     Task<FoodChoice?> GetFoodAsync(int foodId, CancellationToken cancellationToken = default);
     Task<int> AddEntryAsync(DateOnly date, TimeOnly timeEaten, int foodId, EntryAmount amount, CancellationToken cancellationToken = default);
     Task<EntryDetails?> GetEntryAsync(int entryId, CancellationToken cancellationToken = default);
@@ -67,7 +69,7 @@ public sealed class Diary(IDbContextFactory<AppDbContext> dbFactory, Clock clock
             .ToDictionary(u => u.FoodId);
         var usedIds = usage.Keys.ToList();
 
-        var words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var words = Words(query);
         var recent = (await ToMatches(Matching(db.Foods.Where(f => usedIds.Contains(f.Id)), words)).ToListAsync(cancellationToken))
             .OrderByDescending(f => usage[f.Id].Count).ThenByDescending(f => usage[f.Id].Last)
             .Take(MaxResults)
@@ -85,6 +87,16 @@ public sealed class Diary(IDbContextFactory<AppDbContext> dbFactory, Clock clock
         return [.. recent, .. others];
     }
 
+    public async Task<IReadOnlyList<FoodMatch>> SearchStarredFoodsAsync(string? query, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        return await ToMatches(Matching(db.Foods.Where(f => f.Starred), Words(query)).OrderBy(f => f.Name).ThenBy(f => f.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    static string[] Words(string? query) =>
+        (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     static IQueryable<Food> Matching(IQueryable<Food> foods, string[] words)
     {
         foreach (var word in words)
@@ -97,7 +109,7 @@ public sealed class Diary(IDbContextFactory<AppDbContext> dbFactory, Clock clock
 
     static IQueryable<FoodMatch> ToMatches(IQueryable<Food> foods) =>
         foods.Select(f => new FoodMatch(f.Id, f.Name, f.NameNl, f.Source, f.Basis,
-            f.Nutrients.Where(n => n.NutrientId == Data.Nutrients.Energy).Select(n => (double?)n.Amount).FirstOrDefault(), false));
+            f.Nutrients.Where(n => n.NutrientId == Data.Nutrients.Energy).Select(n => (double?)n.Amount).FirstOrDefault(), false, f.Starred));
 
     // Npgsql sends ILIKE without an escape character unless given one.
     const string EscapeCharacter = @"\";
@@ -219,6 +231,7 @@ public sealed class Diary(IDbContextFactory<AppDbContext> dbFactory, Clock clock
         return foods.ToDictionary(f => f.Id, f => new FoodChoice(f.Id, f.Name, f.Basis, f.Source,
             f.Portions.OrderBy(p => p.Grams).ThenBy(p => p.Name).Select(p => new PortionChoice(p.Id, p.Name, p.Grams)).ToList(),
             f.Nutrients.ToDictionary(n => n.NutrientId, n => n.Amount),
-            null));
+            null,
+            f.Starred));
     }
 }

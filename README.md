@@ -75,7 +75,8 @@ dotnet ef migrations add <Name> --project src/NutriLog
 - **Nutrients**: a fixed list (energy, macros, fatty acids, vitamins, minerals), each with its unit, seeded by the
   migrations (`Data/Nutrients.cs`). The ids never change; adding a nutrient takes a migration.
 - **Foods**: English name and Dutch name, source (`Nevo`, `UsdaFoundation`, `UsdaSrLegacy`, `Off`, `Own`) and the id
-  there, barcode, and nutrient values per 100 g (or 100 ml). A nutrient without a value has no row: missing, never 0.
+  there, barcode, whether it's starred, and nutrient values per 100 g (or 100 ml). A nutrient without a value has no
+  row: missing, never 0.
 - **Portions** per food, e.g. "slice" = 35 g. Imported ones are marked; portions added by hand are never touched by an
   import.
 - **Recipes**: foods with grams, and the number of servings it makes.
@@ -111,8 +112,8 @@ dotnet run --project src/NutriLog -- import usda <folder>\FoodData_Central_sr_le
   "slice", "egg"), not measures like cups, spoons or ounces.
 
 Running an import again (for a new release) updates foods by their id in the source, so diary entries keep pointing at
-the same food. Foods missing from the new release are removed, unless a recipe or the diary uses them. Each run logs
-its counts (event id 11) and is recorded in `DataImports`.
+the same food and stars stay. Foods missing from the new release are removed, unless they are starred or a recipe or
+the diary uses them. Each run logs its counts (event id 11) and is recorded in `DataImports`.
 
 Packaged products come from **Open Food Facts** (ODbL), one at a time: scanning a barcode (`/scan`, with the browser's
 `BarcodeDetector`, or typing it) looks in the database first and only asks the

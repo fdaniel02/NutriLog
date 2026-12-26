@@ -176,4 +176,19 @@ public class DiaryTests(PostgresFixture postgres)
         Assert.Equal(0, await data.Diary.CopyAsync(Today.AddDays(-5), Today, Token));
         await Assert.ThrowsAsync<ArgumentException>(() => data.Diary.CopyAsync(Today, Today, Token));
     }
+
+    [Fact]
+    public async Task The_starred_search_covers_only_starred_foods_by_name()
+    {
+        var data = await DiaryData.CreateAsync(postgres);
+        var foods = new NutriLog.Features.Foods.Foods(data.Factory, data.Time);
+        foreach (var name in new[] { "Whole milk", "Banana", "Milk chocolate" })
+            await foods.SetStarredAsync((await data.AddFoodAsync(name, [])).Id, true, Token);
+        await data.AddFoodAsync("Oat milk", []);
+
+        Assert.Equal(["Banana", "Milk chocolate", "Whole milk"], (await data.Diary.SearchStarredFoodsAsync(" ", Token)).Select(f => f.Name));
+        Assert.Equal([("Milk chocolate", true), ("Whole milk", true)],
+            (await data.Diary.SearchStarredFoodsAsync("milk", Token)).Select(f => (f.Name, f.Starred)));
+        Assert.Equal(["Oat milk"], (await data.Diary.SearchFoodsAsync("milk", Token)).Where(f => !f.Starred).Select(f => f.Name));
+    }
 }

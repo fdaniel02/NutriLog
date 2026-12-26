@@ -19,9 +19,7 @@ public class TimeEatenMigrationTests(PostgresFixture postgres)
             .UseNpgsql(postgres.ConnectionString(PostgresFixture.NewDatabaseName())).Options);
         await using var db = await factory.CreateDbContextAsync(Ct);
         await db.GetService<IMigrator>().MigrateAsync(MigrationBefore, cancellationToken: Ct);
-        var bread = new Food { Name = "Bread", Source = FoodSource.Own, Basis = FoodBasis.Grams };
-        db.Foods.Add(bread);
-        await db.SaveChangesAsync(Ct);
+        var breadId = await OldSchema.AddFoodAsync(db, "Bread");
         DateTime[] logged =
         [
             new(2026, 11, 22, 7, 30, 45, DateTimeKind.Utc),
@@ -31,7 +29,7 @@ public class TimeEatenMigrationTests(PostgresFixture postgres)
         foreach (var createdUtc in logged)
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "DiaryEntries" ("Date", "Meal", "FoodId", "Quantity", "QuantityUnit", "CreatedUtc")
-                VALUES ({new DateOnly(2026, 11, 22)}, 'Lunch', {bread.Id}, 100, 'Grams', {createdUtc})
+                VALUES ({new DateOnly(2026, 11, 22)}, 'Lunch', {breadId}, 100, 'Grams', {createdUtc})
                 """, Ct);
 
         await db.Database.MigrateAsync(Ct);

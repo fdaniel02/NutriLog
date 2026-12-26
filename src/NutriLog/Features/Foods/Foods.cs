@@ -22,6 +22,7 @@ public interface IFoods
     Task<EditableFood?> GetEditableAsync(int foodId, CancellationToken cancellationToken = default);
     // Replaces the name, basis and values; food.Portions are added to the ones it has. False if it can't be edited.
     Task<bool> UpdateAsync(int foodId, NewFood food, CancellationToken cancellationToken = default);
+    Task SetStarredAsync(int foodId, bool starred, CancellationToken cancellationToken = default);
 }
 
 public sealed class Foods(IDbContextFactory<AppDbContext> dbFactory, TimeProvider time) : IFoods
@@ -74,6 +75,12 @@ public sealed class Foods(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         db.Portions.AddRange(food.Portions.Select(p => new Portion { FoodId = foodId, Name = p.Name.Trim(), Grams = p.Grams }));
         await db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    public async Task SetStarredAsync(int foodId, bool starred, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.Foods.Where(f => f.Id == foodId).ExecuteUpdateAsync(s => s.SetProperty(f => f.Starred, starred), cancellationToken);
     }
 
     static string Validate(NewFood food)

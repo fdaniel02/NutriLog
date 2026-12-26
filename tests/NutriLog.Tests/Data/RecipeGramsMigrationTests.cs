@@ -20,20 +20,18 @@ public class RecipeGramsMigrationTests(PostgresFixture postgres)
         await using var db = await factory.CreateDbContextAsync(Ct);
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(MigrationBefore, cancellationToken: Ct);
-        var bread = new Food { Name = "Bread", Source = FoodSource.Own, Basis = FoodBasis.Grams };
-        var milk = new Food { Name = "Milk", Source = FoodSource.Own, Basis = FoodBasis.Millilitres };
-        db.Foods.AddRange(bread, milk);
-        await db.SaveChangesAsync(Ct);
+        var breadId = await OldSchema.AddFoodAsync(db, "Bread");
+        var milkId = await OldSchema.AddFoodAsync(db, "Milk", FoodBasis.Millilitres);
         var date = new DateOnly(2026, 11, 22);
         var logged = new DateTime(2026, 11, 22, 7, 30, 0, DateTimeKind.Utc);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "Recipes" ("Name", "Servings", "CreatedUtc", "UpdatedUtc") VALUES ('Toast', 4, {logged}, {logged});
             INSERT INTO "RecipeIngredients" ("RecipeId", "FoodId", "Grams")
-            SELECT "Id", {bread.Id}, 300 FROM "Recipes" UNION ALL SELECT "Id", {milk.Id}, 100 FROM "Recipes";
+            SELECT "Id", {breadId}, 300 FROM "Recipes" UNION ALL SELECT "Id", {milkId}, 100 FROM "Recipes";
             INSERT INTO "DiaryEntries" ("Date", "TimeEaten", "RecipeId", "Quantity", "QuantityUnit", "CreatedUtc")
             SELECT {date}, {new TimeOnly(8, 0)}, "Id", 1.5, 'Servings', {logged} FROM "Recipes";
             INSERT INTO "DiaryEntries" ("Date", "TimeEaten", "FoodId", "Quantity", "QuantityUnit", "CreatedUtc")
-            VALUES ({date}, {new TimeOnly(9, 0)}, {bread.Id}, 80, 'Grams', {logged});
+            VALUES ({date}, {new TimeOnly(9, 0)}, {breadId}, 80, 'Grams', {logged});
             """, Ct);
 
         await db.Database.MigrateAsync(Ct);

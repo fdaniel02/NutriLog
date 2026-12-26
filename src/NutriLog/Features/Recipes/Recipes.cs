@@ -20,8 +20,6 @@ public interface IRecipes
 
 public sealed class Recipes(IDbContextFactory<AppDbContext> dbFactory, TimeProvider time) : IRecipes
 {
-    public const int MaxResults = 30;
-
     public async Task<IReadOnlyList<RecipeMatch>> SearchAsync(string? query, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
@@ -31,7 +29,7 @@ public sealed class Recipes(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
             var pattern = "%" + Escape(word) + "%";
             recipes = recipes.Where(r => EF.Functions.ILike(r.Name, pattern, EscapeCharacter));
         }
-        var found = await recipes.OrderBy(r => r.Name).Take(MaxResults).Select(r => r.Id).ToListAsync(cancellationToken);
+        var found = await recipes.OrderBy(r => r.Name).Select(r => r.Id).ToListAsync(cancellationToken);
         var details = await LoadAsync(db, found, cancellationToken);
         return found.Select(id => details[id])
             .Select(r => new RecipeMatch(r.Id, r.Name, r.Servings, r.PerServing[Data.Nutrients.Energy]))

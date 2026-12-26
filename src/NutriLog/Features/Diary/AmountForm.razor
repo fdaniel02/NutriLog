@@ -1,5 +1,8 @@
 <form class="card amount-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
-    <h2>@Food.Name</h2>
+    <div class="food-heading">
+        <h2>@Food.Name</h2>
+        <StarButton FoodId="Food.Id" Name="@Food.Name" @bind-Starred="starred" />
+    </div>
     <div class="form-row">
         <label>
             Amount
@@ -85,6 +88,7 @@
     string unit = "";
     TimeOnly? time;
     bool busy;
+    bool starred;
     int? foodId;
 
     protected override void OnParametersSet()
@@ -98,6 +102,7 @@
         quantity = start.Quantity;
         unit = start.PortionId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
         time = InitialTime;
+        starred = Food.Starred;
     }
 
     EntryAmount? Amount

@@ -25,6 +25,7 @@ public class RecipePagesTests(PostgresFixture postgres) : BunitContext
         Services.AddSingleton(data.Clock);
         Services.AddSingleton<IDiary>(data.Diary);
         Services.AddSingleton<IRecipes>(recipes);
+        Services.AddSingleton<NutriLog.Features.Foods.IFoods>(new NutriLog.Features.Foods.Foods(data.Factory, data.Time));
         Navigation.NavigateTo(url);
         var oats = await data.AddFoodAsync("Oats", DiaryData.Macros(370, 13, 60, 7));
         var milk = await data.AddFoodAsync("Milk", DiaryData.Macros(60, 3.4, 4.7, 3.3));
@@ -191,18 +192,19 @@ public class RecipePagesTests(PostgresFixture postgres) : BunitContext
     }
 
     [Fact]
-    public async Task Searching_in_the_diary_lists_matching_recipes()
+    public async Task The_recipes_tab_lists_matching_recipes()
     {
         var s = await SetUpAsync("add?date=2026-11-22");
         var id = await s.Recipes.CreateAsync(Porridge(s), Token);
         var page = Render<AddPage>();
         page.WaitForElement("input[type=search]");
-        Assert.Empty(page.FindAll(".recipe-matches"));
-
         page.Find("input[type=search]").Input("porr");
+        page.WaitForAssertion(() => Assert.Equal("No food found.", page.Find(".search-hint").TextContent));
+
+        page.FindAll(".tab").Single(t => t.TextContent == "Recipes").Click();
 
         page.WaitForAssertion(() => Assert.Equal(RecipeUrls.AddToDay(Today, id), page.Find(".recipe-matches a").GetAttribute("href")));
-        Assert.Equal("Recipe · 305 kcal/serving", page.Find(".recipe-matches .match-details").TextContent);
+        Assert.Equal("305 kcal/serving", page.Find(".recipe-matches .match-details").TextContent);
     }
 
     [Fact]

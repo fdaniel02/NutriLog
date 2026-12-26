@@ -23,7 +23,8 @@ public sealed record FoodChoice(
     FoodSource Source,
     IReadOnlyList<PortionChoice> Portions,
     IReadOnlyDictionary<string, double> Per100,
-    EntryAmount? LastAmount)
+    EntryAmount? LastAmount,
+    bool Starred)
 {
     public string Unit => Basis == FoodBasis.Millilitres ? "ml" : "g";
 
@@ -39,6 +40,6 @@ public sealed record FoodChoice(
     PortionChoice Portion(int id) => Portions.First(p => p.Id == id);
 }
 
-public sealed record FoodMatch(int Id, string Name, string? NameNl, FoodSource Source, FoodBasis Basis, double? EnergyPer100, bool Recent);
+public sealed record FoodMatch(int Id, string Name, string? NameNl, FoodSource Source, FoodBasis Basis, double? EnergyPer100, bool Recent, bool Starred);
 
 public sealed record EntryDetails(int Id, DateOnly Date, TimeOnly Time, FoodChoice Food, EntryAmount Amount);

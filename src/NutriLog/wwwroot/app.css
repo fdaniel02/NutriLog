@@ -92,7 +92,15 @@ summary { cursor:pointer; }
 
 .search { display:flex; flex-direction:column; gap:8px; }
 .search-hint { margin:0; font-size:0.85rem; }
-.matches a { display:flex; flex-direction:column; gap:2px; padding:10px 0; color:var(--text); text-decoration:none; }
+.tabs { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); border-bottom:1px solid var(--line); }
+.tab { min-height:44px; padding:8px; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; background:none; color:var(--muted); font:inherit; cursor:pointer; }
+.tab[aria-pressed=true] { border-bottom-color:var(--accent); color:var(--text); font-weight:600; }
+.star-button { flex:none; width:44px; height:44px; padding:0; border:0; background:none; color:var(--muted); font-size:1.5rem; line-height:1; cursor:pointer; }
+.star-button[aria-pressed=true] { color:#e3b341; }
+.food-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.food-heading h2 { min-width:0; overflow-wrap:anywhere; }
+.matches li { display:flex; align-items:center; gap:8px; }
+.matches a { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; padding:10px 0; color:var(--text); text-decoration:none; }
 .match-details { font-size:0.8rem; }
 .amount-form, .food-form { display:flex; flex-direction:column; gap:12px; }
 .amount-preview { margin:0; }

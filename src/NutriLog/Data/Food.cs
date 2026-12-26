@@ -11,6 +11,7 @@ public class Food
     public string? Barcode { get; set; }
     // Nutrient amounts are per 100 g, or per 100 ml for liquids.
     public FoodBasis Basis { get; set; }
+    public bool Starred { get; set; }
     public DateTime CreatedUtc { get; set; }
     public DateTime UpdatedUtc { get; set; }
 

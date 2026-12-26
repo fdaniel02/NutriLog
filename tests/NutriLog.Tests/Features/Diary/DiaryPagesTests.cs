@@ -458,4 +458,118 @@ public class DiaryPagesTests(PostgresFixture postgres) : BunitContext
 
         page.WaitForAssertion(() => Assert.StartsWith("The name must be", page.Find(".form-error").TextContent));
     }
+
+    static void SelectTab(IRenderedComponent<AddPage> page, string name) =>
+        page.FindAll(".tab").Single(t => t.TextContent == name).Click();
+
+    static string? SelectedTab(IRenderedComponent<AddPage> page) =>
+        page.FindAll(".tab[aria-pressed=true]").Single().TextContent;
+
+    static string[] Listed(IRenderedComponent<AddPage> page) => [.. page.FindAll(".matches .match-name").Select(n => n.TextContent)];
+
+    [Fact]
+    public async Task Each_tab_searches_only_its_own_list_and_keeps_the_text()
+    {
+        var data = await SetUpAsync("add");
+        var foods = Services.GetRequiredService<IFoods>();
+        var bread = await data.AddFoodAsync("Bread", []);
+        var rye = await data.AddFoodAsync("Rye bread", []);
+        var apple = await data.AddFoodAsync("Apple", []);
+        await foods.SetStarredAsync(rye.Id, true, Token);
+        await foods.SetStarredAsync(apple.Id, true, Token);
+        await data.Diary.AddEntryAsync(Today, DiaryData.Noon, bread.Id, new EntryAmount(100, null), Token);
+        await Services.GetRequiredService<NutriLog.Features.Recipes.IRecipes>().CreateAsync(new("Bread pudding", 1, [new(bread.Id, 70)]), Token);
+        var page = Render<AddPage>();
+
+        page.WaitForAssertion(() => Assert.Equal(["Bread"], Listed(page)));
+        Assert.Equal(["Recent", "Starred", "Recipes"], page.FindAll(".tab").Select(t => t.TextContent));
+        Assert.Equal("Recent", SelectedTab(page));
+
+        SelectTab(page, "Starred");
+        page.WaitForAssertion(() => Assert.Equal(["Apple", "Rye bread"], Listed(page)));
+
+        page.Find("input[type=search]").Input("bread");
+        page.WaitForAssertion(() => Assert.Equal(["Rye bread"], Listed(page)));
+
+        SelectTab(page, "Recipes");
+        page.WaitForAssertion(() => Assert.Equal(["Bread pudding"], Listed(page)));
+        Assert.Empty(page.FindAll(".star-button"));
+
+        SelectTab(page, "Recent");
+        page.WaitForAssertion(() => Assert.Equal(["Bread", "Rye bread"], Listed(page)));
+        Assert.Equal("bread", page.Find("input[type=search]").GetAttribute("value"));
+    }
+
+    [Theory]
+    [InlineData("Recent", "Search for a food to add.", "No food found.")]
+    [InlineData("Starred", "No starred foods yet.", "No food found.")]
+    [InlineData("Recipes", "No recipes yet.", "No recipe found.")]
+    public async Task An_empty_tab_says_so(string tab, string empty, string notFound)
+    {
+        await SetUpAsync("add");
+        var page = Render<AddPage>();
+        page.WaitForElement(".search-hint");
+
+        SelectTab(page, tab);
+        page.WaitForAssertion(() => Assert.Equal(empty, page.Find(".search-hint").TextContent));
+
+        page.Find("input[type=search]").Input("xyz");
+        page.WaitForAssertion(() => Assert.Equal(notFound, page.Find(".search-hint").TextContent));
+        Assert.Equal(2, page.FindAll(".add-link").Count);
+    }
+
+    [Fact]
+    public async Task An_unstarred_food_stays_listed_until_the_next_search()
+    {
+        var data = await SetUpAsync("add");
+        var bread = await data.AddFoodAsync("Bread", []);
+        await Services.GetRequiredService<IFoods>().SetStarredAsync(bread.Id, true, Token);
+        var page = Render<AddPage>();
+        page.WaitForElement(".search-hint");
+        SelectTab(page, "Starred");
+        page.WaitForElement(".star-button[aria-pressed=true]");
+        Assert.Equal("Star Bread", page.Find(".star-button").GetAttribute("aria-label"));
+
+        page.Find(".star-button").Click();
+
+        page.WaitForElement(".matches .star-button[aria-pressed=false]");
+        Assert.Empty(await data.Diary.SearchStarredFoodsAsync("", Token));
+        SelectTab(page, "Starred");
+        page.WaitForAssertion(() => Assert.Equal("No starred foods yet.", page.Find(".search-hint").TextContent));
+    }
+
+    [Fact]
+    public async Task A_star_set_on_the_form_shows_on_the_way_back_to_the_same_tab()
+    {
+        var data = await SetUpAsync("add");
+        var bread = await data.AddFoodAsync("Bread", []);
+        var page = Render<AddPage>();
+        page.WaitForElement(".search-hint");
+        SelectTab(page, "Starred");
+        page.WaitForAssertion(() => Assert.Equal("No starred foods yet.", page.Find(".search-hint").TextContent));
+        Navigation.NavigateTo(DiaryUrls.Add(Today, bread.Id));
+        page.WaitForElement(".amount-form .star-button[aria-pressed=false]");
+
+        page.Find(".star-button").Click();
+        page.WaitForElement(".amount-form .star-button[aria-pressed=true]");
+        Navigation.NavigateTo(DiaryUrls.Add(Today));
+
+        page.WaitForAssertion(() => Assert.Equal(["Bread"], Listed(page)));
+        Assert.Equal("Starred", SelectedTab(page));
+    }
+
+    [Fact]
+    public async Task An_entrys_food_can_be_starred()
+    {
+        var data = await SetUpAsync();
+        var bread = await data.AddFoodAsync("Bread", []);
+        var id = await data.Diary.AddEntryAsync(Today, DiaryData.Noon, bread.Id, new EntryAmount(100, null), Token);
+        var page = Render<EntryPage>(p => p.Add(e => e.EntryId, id));
+        page.WaitForElement(".star-button[aria-pressed=false]");
+
+        page.Find(".star-button").Click();
+
+        page.WaitForElement(".star-button[aria-pressed=true]");
+        Assert.True((await data.Diary.GetFoodAsync(bread.Id, Token))!.Starred);
+    }
 }
