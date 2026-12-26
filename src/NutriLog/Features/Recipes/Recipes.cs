@@ -150,7 +150,7 @@ public sealed class Recipes(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         var (servings, current) = IngredientsOf(entry, recipe);
         var before = current.Where(i => i.Grams is not null).ToDictionary(i => i.FoodId, i => i.Grams!.Value);
         // Recalculating would swap the nutrients it was logged with for the foods' values of today.
-        if (grams.Count == before.Count && grams.All(g => before.TryGetValue(g.Key, out var b) && b == g.Value))
+        if (grams.Count == before.Count && grams.All(g => before.TryGetValue(g.Key, out var b) && b.Equals(g.Value)))
             return;
 
         var logged = current.Where(i => i.LoggedGrams is not null).ToDictionary(i => i.FoodId, i => i.LoggedGrams!.Value);
@@ -160,7 +160,10 @@ public sealed class Recipes(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         {
             var row = entry.Ingredients.Find(i => i.FoodId == foodId);
             if (row is null)
-                entry.Ingredients.Add(row = new DiaryEntryIngredient { FoodId = foodId });
+            {
+                row = new DiaryEntryIngredient { FoodId = foodId };
+                entry.Ingredients.Add(row);
+            }
             row.Grams = grams.TryGetValue(foodId, out var g) ? g : null;
             row.LoggedGrams = logged.TryGetValue(foodId, out var l) ? l : null;
         }
@@ -173,7 +176,10 @@ public sealed class Recipes(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         {
             var row = entry.Nutrients.Find(n => n.NutrientId == nutrientId);
             if (row is null)
-                entry.Nutrients.Add(row = new DiaryEntryNutrient { NutrientId = nutrientId });
+            {
+                row = new DiaryEntryNutrient { NutrientId = nutrientId };
+                entry.Nutrients.Add(row);
+            }
             (row.PerServing, row.Complete) = value;
         }
     }

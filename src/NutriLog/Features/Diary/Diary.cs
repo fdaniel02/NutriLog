@@ -34,7 +34,7 @@ public sealed class Diary(IDbContextFactory<AppDbContext> dbFactory, Clock clock
         var recipeNames = await db.Recipes.Where(r => recipeIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
 
         var editedIds = await db.DiaryEntryIngredients
-            .Where(i => i.Grams != i.LoggedGrams && db.DiaryEntries.Any(e => e.Id == i.DiaryEntryId && e.Date == date))
+            .Where(i => !i.Grams.Equals(i.LoggedGrams) && db.DiaryEntries.Any(e => e.Id == i.DiaryEntryId && e.Date == date))
             .Select(i => i.DiaryEntryId)
             .ToHashSetAsync(cancellationToken);
 

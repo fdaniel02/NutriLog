@@ -22,20 +22,17 @@ public sealed class EntryIngredients(RecipeEntryDetails entry)
         ? entry.Snapshot
         : RecipeSnapshot.Of(Inputs.Where(i => i.Grams is > 0).Select(i => (i.Per100, i.Grams!.Value)).ToList(), entry.RecipeServings);
 
-    public IReadOnlyList<string> Differences
+    public IReadOnlyList<string> Differences()
     {
-        get
-        {
-            var logged = entry.Ingredients.Where(i => i.LoggedGrams is not null).ToDictionary(i => i.FoodId);
-            var inputs = Inputs.GroupBy(i => i.FoodId).Select(g => (g.First().FoodId, g.First().Name, g.First().Unit, Grams: g.Sum(i => i.Grams ?? 0))).ToList();
-            var removed = logged.Values.Where(l => inputs.All(i => i.FoodId != l.FoodId))
-                .Select(l => $"Removed: {l.Name} ({Amount(l.LoggedGrams!.Value, UnitOf(l))})");
-            var changed = inputs.Where(i => logged.TryGetValue(i.FoodId, out var l) && l.LoggedGrams != i.Grams)
-                .Select(i => $"Changed: {i.Name} ({Amount(logged[i.FoodId].LoggedGrams!.Value, i.Unit)} → {Amount(i.Grams, i.Unit)})");
-            var added = inputs.Where(i => !logged.ContainsKey(i.FoodId))
-                .Select(i => $"Added: {i.Name} ({Amount(i.Grams, i.Unit)})");
-            return [.. removed, .. changed, .. added];
-        }
+        var logged = entry.Ingredients.Where(i => i.LoggedGrams is not null).ToDictionary(i => i.FoodId);
+        var inputs = Inputs.GroupBy(i => i.FoodId).Select(g => (g.First().FoodId, g.First().Name, g.First().Unit, Grams: g.Sum(i => i.Grams ?? 0))).ToList();
+        var removed = logged.Values.Where(l => inputs.All(i => i.FoodId != l.FoodId))
+            .Select(l => $"Removed: {l.Name} ({Amount(l.LoggedGrams!.Value, UnitOf(l))})");
+        var changed = inputs.Where(i => logged.TryGetValue(i.FoodId, out var l) && !l.LoggedGrams.Equals(i.Grams))
+            .Select(i => $"Changed: {i.Name} ({Amount(logged[i.FoodId].LoggedGrams!.Value, i.Unit)} → {Amount(i.Grams, i.Unit)})");
+        var added = inputs.Where(i => !logged.ContainsKey(i.FoodId))
+            .Select(i => $"Added: {i.Name} ({Amount(i.Grams, i.Unit)})");
+        return [.. removed, .. changed, .. added];
     }
 
     bool SameAsEntry
@@ -44,7 +41,7 @@ public sealed class EntryIngredients(RecipeEntryDetails entry)
         {
             var current = entry.Ingredients.Where(i => i.Grams is not null).ToDictionary(i => i.FoodId, i => i.Grams);
             var inputs = Inputs.GroupBy(i => i.FoodId).ToDictionary(g => g.Key, g => g.Sum(i => i.Grams ?? 0));
-            return inputs.Count == current.Count && inputs.All(i => current.TryGetValue(i.Key, out var grams) && grams == i.Value);
+            return inputs.Count == current.Count && inputs.All(i => current.TryGetValue(i.Key, out var grams) && grams.Equals(i.Value));
         }
     }
 

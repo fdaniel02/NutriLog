@@ -17,7 +17,7 @@
                   InitialTime="recipeEntry.Time" SubmitLabel="Save" OnSubmit="SaveRecipeAsync">
         <Ingredients>
             <IngredientEditor Ingredients="ingredients.Inputs" OnChanged="StateHasChanged" />
-            @if (ingredients.Differences is { Count: > 0 } differences)
+            @if (ingredients.Differences() is { Count: > 0 } differences)
             {
                 <div class="recipe-differences">
                     <p>Edited for this entry only:</p>
