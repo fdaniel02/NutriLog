@@ -36,6 +36,7 @@ public sealed class FoodImporter(IDbContextFactory<AppDbContext> dbFactory, Time
             .ToDictionaryAsync(f => f.SourceId!, ct);
         var usedFoods = await db.DiaryEntries.Where(e => e.FoodId != null).Select(e => e.FoodId!.Value)
             .Union(db.RecipeIngredients.Select(i => i.FoodId))
+            .Union(db.DiaryEntryIngredients.Select(i => i.FoodId))
             .ToHashSetAsync(ct);
         var usedPortions = await db.DiaryEntries.Where(e => e.PortionId != null).Select(e => e.PortionId!.Value).ToHashSetAsync(ct);
 

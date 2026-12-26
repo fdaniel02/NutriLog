@@ -196,6 +196,9 @@ public sealed class DataModelTests(PostgresFixture postgres) : IAsyncLifetime
         { "recipe without serving weight", "CK_DiaryEntries_ServingGrams" },
         { "recipe with zero serving weight", "CK_DiaryEntries_ServingGrams" },
         { "food with serving weight", "CK_DiaryEntries_ServingGrams" },
+        { "food with recipe servings", "CK_DiaryEntries_RecipeServings" },
+        { "ingredient without grams", "CK_DiaryEntryIngredients_GramsOrLoggedGrams" },
+        { "removed ingredient with zero logged grams", "CK_DiaryEntryIngredients_Positive" },
         { "zero", "CK_DiaryEntries_Quantity" },
     };
 
@@ -217,6 +220,9 @@ public sealed class DataModelTests(PostgresFixture postgres) : IAsyncLifetime
             "recipe without serving weight" => Entry(e => (e.RecipeId, e.QuantityUnit) = (recipe.Id, QuantityUnit.Grams)),
             "recipe with zero serving weight" => Entry(e => (e.RecipeId, e.QuantityUnit, e.ServingGrams) = (recipe.Id, QuantityUnit.Grams, 0)),
             "food with serving weight" => Entry(e => (e.FoodId, e.QuantityUnit, e.ServingGrams) = (bread.Id, QuantityUnit.Grams, 70)),
+            "food with recipe servings" => Entry(e => (e.FoodId, e.QuantityUnit, e.RecipeServings) = (bread.Id, QuantityUnit.Grams, 2)),
+            "ingredient without grams" => RecipeEntryWith(new DiaryEntryIngredient { FoodId = bread.Id }),
+            "removed ingredient with zero logged grams" => RecipeEntryWith(new DiaryEntryIngredient { FoodId = bread.Id, LoggedGrams = 0 }),
             "zero" => Entry(e => (e.FoodId, e.QuantityUnit, e.Quantity) = (bread.Id, QuantityUnit.Grams, 0)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
@@ -224,6 +230,12 @@ public sealed class DataModelTests(PostgresFixture postgres) : IAsyncLifetime
         var error = await SaveFailsAsync(db => db.DiaryEntries.Add(entry));
 
         Assert.Equal((PostgresErrorCodes.CheckViolation, constraint), (error.SqlState, error.ConstraintName));
+
+        DiaryEntry RecipeEntryWith(DiaryEntryIngredient ingredient) => Entry(e =>
+        {
+            (e.RecipeId, e.QuantityUnit, e.ServingGrams) = (recipe.Id, QuantityUnit.Servings, 70);
+            e.Ingredients.Add(ingredient);
+        });
     }
 
     [Fact]
