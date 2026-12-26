@@ -176,9 +176,9 @@ public class RecipesTests(PostgresFixture postgres)
         var id = await s.Recipes.CreateAsync(Porridge(s), Token);
         var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
 
-        Assert.True(await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InGrams(500), Token));
+        Assert.True(await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InGrams(500), cancellationToken: Token));
         var inGrams = (await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single();
-        Assert.True(await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(0.5), Token));
+        Assert.True(await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(0.5), cancellationToken: Token));
         var inServings = (await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single();
 
         Assert.Equal(("500 g", 610.0), (inGrams.Amount, inGrams.Nutrients[Nutrients.Energy].Amount));
@@ -228,7 +228,7 @@ public class RecipesTests(PostgresFixture postgres)
         await s.Recipes.UpdateAsync(id, Porridge(s, oats: 200), Token);
 
         var logged = await s.Recipes.GetEntryAsync(entryId, Token);
-        Assert.True(await s.Recipes.UpdateEntryAsync(entryId, new TimeOnly(13, 15), RecipeAmount.InServings(2), Token));
+        Assert.True(await s.Recipes.UpdateEntryAsync(entryId, new TimeOnly(13, 15), RecipeAmount.InServings(2), cancellationToken: Token));
 
         var entry = await s.Recipes.GetEntryAsync(entryId, Token);
         Assert.Equal(DiaryData.Noon, logged!.Time);
@@ -237,7 +237,7 @@ public class RecipesTests(PostgresFixture postgres)
         // Still the recipe as it was logged.
         Assert.Equal(610, entry.Snapshot.Nutrients(entry.Amount)[Nutrients.Energy].Amount, 6);
         Assert.Null(await s.Data.Diary.GetEntryAsync(entryId, Token));
-        Assert.False(await s.Recipes.UpdateEntryAsync(-1, DiaryData.Noon, RecipeAmount.InServings(2), Token));
+        Assert.False(await s.Recipes.UpdateEntryAsync(-1, DiaryData.Noon, RecipeAmount.InServings(2), cancellationToken: Token));
 
         Assert.True(await s.Data.Diary.DeleteEntryAsync(entryId, Token));
         Assert.Null(await s.Recipes.GetEntryAsync(entryId, Token));
@@ -252,7 +252,7 @@ public class RecipesTests(PostgresFixture postgres)
         var entryId = await s.Data.Diary.AddEntryAsync(Today, DiaryData.Noon, s.Oats.Id, new EntryAmount(50, null), Token);
 
         Assert.Null(await s.Recipes.GetEntryAsync(entryId, Token));
-        Assert.False(await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(2), Token));
+        Assert.False(await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(2), cancellationToken: Token));
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class RecipesTests(PostgresFixture postgres)
 
         await Assert.ThrowsAsync<ArgumentException>(() => s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(0), Token));
         await Assert.ThrowsAsync<ArgumentException>(() => s.Recipes.LogAsync(Today, DiaryData.Noon, -1, RecipeAmount.InServings(1), Token));
-        await Assert.ThrowsAsync<ArgumentException>(() => s.Recipes.UpdateEntryAsync(1, DiaryData.Noon, RecipeAmount.InServings(double.PositiveInfinity), Token));
+        await Assert.ThrowsAsync<ArgumentException>(() => s.Recipes.UpdateEntryAsync(1, DiaryData.Noon, RecipeAmount.InServings(double.PositiveInfinity), cancellationToken: Token));
     }
 
     [Fact]
@@ -303,5 +303,143 @@ public class RecipesTests(PostgresFixture postgres)
     public void Servings_read_as_one_serving_or_several()
     {
         Assert.Equal(["1 serving", "0.5 servings", "2 servings"], new[] { 1, 0.5, 2 }.Select(NutrientFormat.Servings));
+    }
+
+    static async Task<Food> AddButterAsync(Setup s) =>
+        await s.Data.AddFoodAsync("Butter", new Dictionary<string, double> { [Nutrients.Energy] = 740, [Nutrients.Fat] = 82, ["sodium"] = 10 });
+
+    [Fact]
+    public async Task A_food_taken_out_of_an_entry_comes_off_the_day_but_stays_in_the_recipe()
+    {
+        var s = await SetUpAsync();
+        var butter = await AddButterAsync(s);
+        var porridge = Porridge(s);
+        var id = await s.Recipes.CreateAsync(porridge with { Ingredients = [.. porridge.Ingredients, new(butter.Id, 20)] }, Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        var other = await s.Recipes.LogAsync(Today.AddDays(1), DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        var before = await s.Data.Diary.GetDayAsync(Today, Token);
+        Assert.Equal((379.0, 1.0, false), (before.Totals[Nutrients.Energy].Amount, before.Totals["sodium"].Amount, before.Entries.Single().Edited));
+
+        Assert.True(await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1), porridge.Ingredients, Token));
+
+        var day = await s.Data.Diary.GetDayAsync(Today, Token);
+        Assert.True(day.Entries.Single().Edited);
+        Assert.Equal(305, day.Totals[Nutrients.Energy].Amount, 6);
+        // Only the butter had a value for it.
+        Assert.Equal(new NutrientTotal(0, 0, 1), day.Totals["sodium"]);
+        var entry = await s.Recipes.GetEntryAsync(entryId, Token);
+        Assert.Equal(250, entry!.Snapshot.ServingGrams);
+        Assert.Equal([("Butter", null, 20.0), ("Milk", 400.0, 400.0), ("Oats", 100.0, 100.0)],
+            entry.Ingredients.Select(i => (i.Name, i.Grams, i.LoggedGrams)));
+        Assert.Equal(3, (await s.Recipes.GetAsync(id, Token))!.Ingredients.Count);
+        var tomorrow = (await s.Data.Diary.GetDayAsync(Today.AddDays(1), Token)).Entries.Single();
+        Assert.Equal((other, false, 379.0), (tomorrow.Id, tomorrow.Edited, tomorrow.Nutrients[Nutrients.Energy].Amount));
+    }
+
+    [Fact]
+    public async Task An_entrys_foods_can_be_changed_added_and_put_back_with_the_pages_retrying_database()
+    {
+        var s = await SetUpAsync();
+        var butter = await AddButterAsync(s);
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        await s.Recipes.UpdateAsync(id, Porridge(s, servings: 1), Token);
+        await using var db = await s.Data.Factory.CreateDbContextAsync(Token);
+        var retrying = new NutriLog.Features.Recipes.Recipes(new PooledDbContextFactory<AppDbContext>(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(db.Database.GetConnectionString(), o => o.EnableRetryOnFailure()).Options), s.Data.Time);
+
+        await retrying.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1),
+            [new(s.Oats.Id, 50), new(s.Milk.Id, 400), new(butter.Id, 10), new(butter.Id, 10)], Token);
+        var edited = (await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single();
+        await retrying.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1), Porridge(s).Ingredients, Token);
+        var reset = (await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single();
+
+        // Still 2 servings, as logged: (185 + 240 + 148) / 2.
+        Assert.True(edited.Edited);
+        Assert.Equal(286.5, edited.Nutrients[Nutrients.Energy].Amount, 6);
+        Assert.False(reset.Edited);
+        Assert.Equal(305, reset.Nutrients[Nutrients.Energy].Amount, 6);
+        Assert.Equal(["Milk", "Oats"], (await s.Recipes.GetEntryAsync(entryId, Token))!.Ingredients.Select(i => i.Name));
+    }
+
+    [Fact]
+    public async Task Grams_of_an_edited_entry_stay_the_same_weight()
+    {
+        var s = await SetUpAsync();
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InGrams(100), Token);
+
+        await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InGrams(100), [new(s.Milk.Id, 400)], Token);
+
+        var item = (await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single();
+        Assert.Equal("100 g", item.Amount);
+        Assert.Equal(60, item.Nutrients[Nutrients.Energy].Amount, 6);
+    }
+
+    [Fact]
+    public async Task Unchanged_foods_keep_the_logged_nutrients_when_a_foods_values_change()
+    {
+        var s = await SetUpAsync();
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        await using var db = await s.Data.Factory.CreateDbContextAsync(Token);
+        await db.FoodNutrients.Where(n => n.FoodId == s.Oats.Id).ExecuteUpdateAsync(u => u.SetProperty(n => n.Amount, 1), Token);
+
+        await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(2), Porridge(s).Ingredients, Token);
+
+        var item = (await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single();
+        Assert.Equal((610.0, false), (item.Nutrients[Nutrients.Energy].Amount, item.Edited));
+    }
+
+    [Fact]
+    public async Task An_entry_logged_before_foods_were_kept_starts_from_the_recipe_as_it_is_now()
+    {
+        var s = await SetUpAsync();
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        await using var db = await s.Data.Factory.CreateDbContextAsync(Token);
+        await db.DiaryEntryIngredients.ExecuteDeleteAsync(Token);
+        await db.DiaryEntries.ExecuteUpdateAsync(u => u.SetProperty(e => e.RecipeServings, (double?)null), Token);
+        await s.Recipes.UpdateAsync(id, Porridge(s, servings: 1), Token);
+
+        var before = await s.Recipes.GetEntryAsync(entryId, Token);
+        await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1), Porridge(s).Ingredients, Token);
+        var untouched = await s.Recipes.GetEntryAsync(entryId, Token);
+        await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1), [new(s.Milk.Id, 400)], Token);
+        var edited = await s.Recipes.GetEntryAsync(entryId, Token);
+
+        Assert.Equal((true, 1.0, 2), (before!.IngredientsFromCurrentRecipe, before.RecipeServings, before.Ingredients.Count));
+        Assert.True(untouched!.IngredientsFromCurrentRecipe);
+        Assert.Equal(305, untouched.Snapshot.Nutrients(untouched.Amount)[Nutrients.Energy].Amount, 6);
+        Assert.False(edited!.IngredientsFromCurrentRecipe);
+        Assert.Equal(240, edited.Snapshot.Nutrients(edited.Amount)[Nutrients.Energy].Amount, 6);
+        Assert.True((await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single().Edited);
+    }
+
+    [Fact]
+    public async Task A_copy_of_an_edited_entry_has_the_recipes_foods()
+    {
+        var s = await SetUpAsync();
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today.AddDays(-1), DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        await s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1), [new(s.Milk.Id, 400)], Token);
+
+        await s.Data.Diary.CopyAsync(Today.AddDays(-1), Today, Token);
+
+        var copied = (await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single();
+        Assert.Equal((false, 305.0), (copied.Edited, copied.Nutrients[Nutrients.Energy].Amount));
+        Assert.Equal(2, (await s.Recipes.GetEntryAsync(copied.Id, Token))!.Ingredients.Count(i => i.Grams == i.LoggedGrams));
+    }
+
+    [Fact]
+    public async Task An_entry_needs_foods_that_exist_with_amounts()
+    {
+        var s = await SetUpAsync();
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+
+        foreach (RecipeIngredientInput[] foods in new RecipeIngredientInput[][] { [], [new(s.Oats.Id, 0)], [new(-1, 100)] })
+            await Assert.ThrowsAsync<InvalidRecipeException>(() =>
+                s.Recipes.UpdateEntryAsync(entryId, DiaryData.Noon, RecipeAmount.InServings(1), foods, Token));
     }
 }

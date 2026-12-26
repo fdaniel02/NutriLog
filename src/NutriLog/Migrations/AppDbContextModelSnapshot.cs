@@ -117,6 +117,9 @@ namespace NutriLog.Migrations
                     b.Property<int?>("RecipeId")
                         .HasColumnType("integer");
 
+                    b.Property<double?>("RecipeServings")
+                        .HasColumnType("double precision");
+
                     b.Property<double?>("ServingGrams")
                         .HasColumnType("double precision");
 
@@ -141,11 +144,39 @@ namespace NutriLog.Migrations
 
                             t.HasCheckConstraint("CK_DiaryEntries_Quantity", "\"Quantity\" > 0");
 
+                            t.HasCheckConstraint("CK_DiaryEntries_RecipeServings", "\"RecipeServings\" IS NULL OR (\"RecipeId\" IS NOT NULL AND \"RecipeServings\" > 0)");
+
                             t.HasCheckConstraint("CK_DiaryEntries_RecipeUnit", "\"RecipeId\" IS NULL OR \"QuantityUnit\" IN ('Servings', 'Grams')");
 
                             t.HasCheckConstraint("CK_DiaryEntries_ServingGrams", "(\"ServingGrams\" IS NOT NULL) = (\"RecipeId\" IS NOT NULL) AND \"ServingGrams\" > 0");
 
                             t.HasCheckConstraint("CK_DiaryEntries_Servings", "\"QuantityUnit\" <> 'Servings' OR \"RecipeId\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("NutriLog.Data.DiaryEntryIngredient", b =>
+                {
+                    b.Property<int>("DiaryEntryId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FoodId")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("Grams")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("LoggedGrams")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("DiaryEntryId", "FoodId");
+
+                    b.HasIndex("FoodId");
+
+                    b.ToTable("DiaryEntryIngredients", t =>
+                        {
+                            t.HasCheckConstraint("CK_DiaryEntryIngredients_GramsOrLoggedGrams", "\"Grams\" IS NOT NULL OR \"LoggedGrams\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_DiaryEntryIngredients_Positive", "\"Grams\" > 0 AND \"LoggedGrams\" > 0");
                         });
                 });
 
@@ -674,6 +705,21 @@ namespace NutriLog.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("NutriLog.Data.DiaryEntryIngredient", b =>
+                {
+                    b.HasOne("NutriLog.Data.DiaryEntry", null)
+                        .WithMany("Ingredients")
+                        .HasForeignKey("DiaryEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NutriLog.Data.Food", null)
+                        .WithMany()
+                        .HasForeignKey("FoodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("NutriLog.Data.DiaryEntryNutrient", b =>
                 {
                     b.HasOne("NutriLog.Data.DiaryEntry", null)
@@ -739,6 +785,8 @@ namespace NutriLog.Migrations
 
             modelBuilder.Entity("NutriLog.Data.DiaryEntry", b =>
                 {
+                    b.Navigation("Ingredients");
+
                     b.Navigation("Nutrients");
                 });
 

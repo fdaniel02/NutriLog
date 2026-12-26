@@ -83,6 +83,8 @@ dotnet ef migrations add <Name> --project src/NutriLog
   keep these combinations valid. A food or recipe that's in a recipe or the diary can't be deleted, so past days keep
   their numbers. A recipe entry stores the recipe's nutrients per serving as they were when it was logged
   (`DiaryEntryNutrients`), so changing the recipe later only affects new entries, copies included.
+  It also keeps the recipe's foods (`DiaryEntryIngredients`), which can be edited for that entry only: `LoggedGrams` is
+  the recipe's amount when it was logged, `Grams` the entry's own.
 - **Data imports**: one row per import run; the latest per source gives the version in the source reference at the
   bottom of every page.
 
