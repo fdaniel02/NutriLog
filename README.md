@@ -25,8 +25,8 @@ SDK version in `global.json`, regenerate the lock files in the same pull request
 dotnet restore --force-evaluate
 ```
 
-The Docker image builds with the newest .NET 10 SDK and runtime (`sdk:10.0` and `aspnet:10.0`) and restores without
-locked mode, so it picks up .NET patches on every build without depending on `global.json`.
+The Docker image builds with the newest .NET 11 SDK and runtime (`sdk:11.0` and `aspnet:11.0-resolute-chiseled-extra`)
+and restores without locked mode, so it picks up .NET patches on every build without depending on `global.json`.
 
 ### Barcode decoder
 
