@@ -1,0 +1,80 @@
+@inject IDiary Diary
+
+<fieldset class="ingredients">
+    <legend>Foods</legend>
+    @if (Ingredients.Count == 0)
+    {
+        <p class="muted search-hint">No foods yet. Search below to add one.</p>
+    }
+    @foreach (var ingredient in Ingredients)
+    {
+        <div class="ingredient-row">
+            <span class="ingredient-name">@ingredient.Name</span>
+            <input type="number" aria-label="Amount of @ingredient.Name" inputmode="decimal" step="any" min="0" placeholder="@ingredient.Unit" @bind="ingredient.Grams" @bind:after="OnChanged.InvokeAsync" />
+            <span class="muted">@ingredient.Unit</span>
+            <button type="button" class="button" aria-label="Remove @ingredient.Name" @onclick="() => RemoveAsync(ingredient)">✕</button>
+        </div>
+    }
+</fieldset>
+
+<div class="search">
+    <input type="search" class="search-input" placeholder="Search foods to add" aria-label="Search foods to add" autocomplete="off"
+           @bind="query" @bind:event="oninput" @bind:after="SearchAsync" />
+    @if (matches is { Count: > 0 } && !string.IsNullOrWhiteSpace(query))
+    {
+        <ul class="matches">
+            @foreach (var match in matches)
+            {
+                <li>
+                    <button type="button" class="match-button" @onclick="() => AddIngredientAsync(match.Id)">
+                        <span class="match-name">@match.Name</span>
+                        <span class="match-details muted">@AddPage.SourceName(match.Source)</span>
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+    else if (matches is not null && !string.IsNullOrWhiteSpace(query))
+    {
+        <p class="muted search-hint">No food found.</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public List<IngredientInput> Ingredients { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    const double DefaultGrams = 100;
+
+    string query = "";
+    IReadOnlyList<FoodMatch>? matches;
+    int searchVersion;
+
+    async Task SearchAsync()
+    {
+        // Results of an older, slower search must not replace those of the latest keystroke.
+        var version = ++searchVersion;
+        var result = await Diary.SearchFoodsAsync(query);
+        if (version == searchVersion)
+            matches = result;
+    }
+
+    async Task AddIngredientAsync(int foodId)
+    {
+        if (await Diary.GetFoodAsync(foodId) is not { } food)
+            return;
+        Ingredients.Add(new IngredientInput { FoodId = food.Id, Name = food.Name, Unit = food.Unit, Per100 = food.Per100, Grams = DefaultGrams });
+        query = "";
+        matches = null;
+        await OnChanged.InvokeAsync();
+    }
+
+    Task RemoveAsync(IngredientInput ingredient)
+    {
+        Ingredients.Remove(ingredient);
+        return OnChanged.InvokeAsync();
+    }
+}

@@ -14,20 +14,18 @@ public sealed record RecipeIngredientDetails(int FoodId, string Name, FoodBasis 
 
 public sealed record RecipeDetails(int Id, string Name, double Servings, IReadOnlyList<RecipeIngredientDetails> Ingredients)
 {
-    public IReadOnlyDictionary<string, (double PerServing, bool Complete)> PerServingNutrients =>
-        RecipeNutrients.Snapshot(Ingredients.Select(i => (i.Per100, i.Grams)), Servings);
+    public RecipeSnapshot Snapshot => RecipeSnapshot.Of(Ingredients.Select(i => (i.Per100, i.Grams)).ToList(), Servings);
 
-    // The raw ingredients' weight, counting a millilitre as a gram.
-    public double ServingGrams => Ingredients.Sum(i => i.Grams) / Servings;
-
-    public RecipeSnapshot Snapshot => new(PerServingNutrients, ServingGrams);
-
-    public NutrientTotals PerServing => NutrientTotals.ForServings(PerServingNutrients, 1);
+    public NutrientTotals PerServing => NutrientTotals.ForServings(Snapshot.PerServing, 1);
 }
 
-// What a diary entry keeps of a recipe as it was logged.
+// What a diary entry's numbers come from: the recipe as it was logged, or with the entry's own ingredients.
 public sealed record RecipeSnapshot(IReadOnlyDictionary<string, (double PerServing, bool Complete)> PerServing, double ServingGrams)
 {
+    // The weight is the raw ingredients', counting a millilitre as a gram.
+    public static RecipeSnapshot Of(IReadOnlyCollection<(IReadOnlyDictionary<string, double> Per100, double Grams)> ingredients, double servings) =>
+        new(RecipeNutrients.Snapshot(ingredients, servings), ingredients.Sum(i => i.Grams) / servings);
+
     public NutrientTotals Nutrients(RecipeAmount amount) => NutrientTotals.ForServings(PerServing, amount.Servings(ServingGrams));
 
     public string Describe(RecipeAmount amount)
@@ -60,7 +58,11 @@ public readonly record struct RecipeAmount(double Quantity, RecipeUnit Unit)
 public sealed record RecipeMatch(int Id, string Name, double Servings, NutrientTotal EnergyPerServing);
 
 public sealed record RecipeEntryDetails(int Id, DateOnly Date, TimeOnly Time, int RecipeId, string RecipeName, RecipeAmount Amount,
-    RecipeSnapshot Snapshot);
+    RecipeSnapshot Snapshot, double RecipeServings, IReadOnlyList<EntryIngredient> Ingredients, bool IngredientsFromCurrentRecipe);
+
+// Without Grams it was taken out of the entry; without LoggedGrams it wasn't in the recipe.
+public sealed record EntryIngredient(int FoodId, string Name, FoodBasis Basis, IReadOnlyDictionary<string, double> Per100,
+    double? Grams, double? LoggedGrams);
 
 public enum RecipeDeleteResult
 {
