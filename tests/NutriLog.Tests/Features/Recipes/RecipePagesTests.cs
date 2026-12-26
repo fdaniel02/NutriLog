@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NutriLog.Data;
 using NutriLog.Features.Diary;
@@ -387,5 +388,99 @@ public class RecipePagesTests(PostgresFixture postgres) : BunitContext
 
         page.WaitForAssertion(() => Assert.EndsWith(DiaryUrls.Day(Today), Navigation.Uri));
         Assert.Null(await s.Recipes.GetEntryAsync(entryId, Token));
+    }
+
+    async Task<(Setup Setup, int EntryId, IRenderedComponent<EntryPage> Page)> OpenPorridgeEntryAsync()
+    {
+        var s = await SetUpAsync();
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        var page = Render<EntryPage>(p => p.Add(e => e.EntryId, entryId));
+        page.WaitForElement("form.amount-form");
+        return (s, entryId, page);
+    }
+
+    [Fact]
+    public async Task A_food_is_taken_out_of_a_recipe_entry()
+    {
+        var (s, entryId, page) = await OpenPorridgeEntryAsync();
+        Assert.Empty(page.FindAll(".recipe-differences"));
+
+        page.Find("button[aria-label='Remove Milk']").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.StartsWith("1 serving · 50 g: 185 kcal", Squeezed(page.Find(".amount-preview").TextContent));
+            Assert.Equal(["Removed: Milk (400 g)"], page.FindAll(".recipe-differences li").Select(l => l.TextContent));
+        });
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() => Assert.EndsWith(DiaryUrls.Day(Today), Navigation.Uri));
+        Assert.True((await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single(e => e.Id == entryId).Edited);
+    }
+
+    [Fact]
+    public async Task An_edited_recipe_entry_shows_its_differences_and_can_be_reset()
+    {
+        var (s, entryId, page) = await OpenPorridgeEntryAsync();
+        await s.Data.AddFoodAsync("Butter", DiaryData.Macros(740, 0, 0, 82));
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find("input[aria-label='Amount of Oats']").Change("80");
+            Assert.Equal(["Changed: Oats (100 g → 80 g)"], page.FindAll(".recipe-differences li").Select(l => l.TextContent));
+        });
+        page.Find("input[type=search]").Input("butter");
+        page.WaitForElement(".match-button").Click();
+        page.WaitForAssertion(() => Assert.Equal(["Changed: Oats (100 g → 80 g)", "Added: Butter (100 g)"],
+            page.FindAll(".recipe-differences li").Select(l => l.TextContent)));
+
+        page.Find(".recipe-differences button").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Empty(page.FindAll(".recipe-differences"));
+            Assert.StartsWith("1 serving · 250 g: 305 kcal", Squeezed(page.Find(".amount-preview").TextContent));
+        });
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => Assert.EndsWith(DiaryUrls.Day(Today), Navigation.Uri));
+        Assert.False((await s.Data.Diary.GetDayAsync(Today, Token)).Entries.Single(e => e.Id == entryId).Edited);
+    }
+
+    [Fact]
+    public async Task A_recipe_entry_without_foods_or_amounts_is_not_saved()
+    {
+        var (_, _, page) = await OpenPorridgeEntryAsync();
+        page.WaitForAssertion(() =>
+        {
+            page.Find("input[aria-label='Amount of Oats']").Change("");
+            Assert.True(string.IsNullOrEmpty(page.Find("input[aria-label='Amount of Oats']").GetAttribute("value")));
+        });
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => Assert.Equal("Each food needs an amount.", page.Find(".form-error").TextContent));
+
+        page.Find("button[aria-label='Remove Oats']").Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("button[aria-label='Remove Oats']")));
+        page.Find("button[aria-label='Remove Milk']").Click();
+        page.WaitForAssertion(() => Assert.Equal("Add at least one food.", page.Find(".amount-preview").TextContent));
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() => Assert.Equal("Add at least one food.", page.Find(".form-error").TextContent));
+    }
+
+    [Fact]
+    public async Task An_older_recipe_entry_says_its_foods_are_the_recipes_as_it_is_now()
+    {
+        var s = await SetUpAsync();
+        var id = await s.Recipes.CreateAsync(Porridge(s), Token);
+        var entryId = await s.Recipes.LogAsync(Today, DiaryData.Noon, id, RecipeAmount.InServings(1), Token);
+        await using var db = await s.Data.Factory.CreateDbContextAsync(Token);
+        await db.DiaryEntryIngredients.ExecuteDeleteAsync(Token);
+        await db.DiaryEntries.ExecuteUpdateAsync(u => u.SetProperty(e => e.RecipeServings, (double?)null), Token);
+
+        var page = Render<EntryPage>(p => p.Add(e => e.EntryId, entryId));
+
+        page.WaitForAssertion(() => Assert.StartsWith("This entry was logged before entries kept their foods", page.Find(".note").TextContent));
+        Assert.Equal(2, page.FindAll(".ingredient-row").Count);
     }
 }

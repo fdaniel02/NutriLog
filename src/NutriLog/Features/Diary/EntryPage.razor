@@ -7,17 +7,46 @@
 
 <PageTitle>NutriLog · Edit entry</PageTitle>
 
-@if (recipeEntry is not null)
+@if (recipeEntry is not null && ingredients is not null)
 {
     <nav class="back-nav">
         <a href="@DiaryUrls.Day(recipeEntry.Date)">‹ @DiaryUrls.DayTitle(recipeEntry.Date, Clock.Today)</a>
     </nav>
     <h1>Edit entry</h1>
-    <ServingsForm Name="@recipeEntry.RecipeName" Snapshot="recipeEntry.Snapshot" InitialAmount="recipeEntry.Amount"
+    <ServingsForm Name="@recipeEntry.RecipeName" Snapshot="ingredients.Snapshot" InitialAmount="recipeEntry.Amount"
                   InitialTime="recipeEntry.Time" SubmitLabel="Save" OnSubmit="SaveRecipeAsync">
-        <button type="button" class="button danger" @onclick="DeleteAsync">Delete</button>
+        <Ingredients>
+            <IngredientEditor Ingredients="ingredients.Inputs" OnChanged="StateHasChanged" />
+            @if (ingredients.Differences is { Count: > 0 } differences)
+            {
+                <div class="recipe-differences">
+                    <p>Edited for this entry only:</p>
+                    <ul>
+                        @foreach (var difference in differences)
+                        {
+                            <li>@difference</li>
+                        }
+                    </ul>
+                    <button type="button" class="button" @onclick="ingredients.Reset">Reset to recipe</button>
+                </div>
+            }
+            @if (error is not null)
+            {
+                <p class="form-error" role="alert">@error</p>
+            }
+        </Ingredients>
+        <ChildContent>
+            <button type="button" class="button danger" @onclick="DeleteAsync">Delete</button>
+        </ChildContent>
     </ServingsForm>
-    <p class="muted note">The nutrients are the recipe's when it was logged; a later change to the recipe doesn't change them.</p>
+    @if (recipeEntry.IngredientsFromCurrentRecipe)
+    {
+        <p class="muted note">This entry was logged before entries kept their foods, so the foods are the recipe's as it is now. The nutrients stay as they were logged unless you change the foods.</p>
+    }
+    else
+    {
+        <p class="muted note">A change to the foods here doesn't change the recipe, and a later change to the recipe doesn't change this entry.</p>
+    }
 }
 else if (entry is null)
 {
@@ -44,12 +73,16 @@ else
 
     EntryDetails? entry;
     RecipeEntryDetails? recipeEntry;
+    EntryIngredients? ingredients;
+    string? error;
     bool loaded;
 
     protected override async Task OnParametersSetAsync()
     {
         entry = await Diary.GetEntryAsync(EntryId);
         recipeEntry = entry is null ? await Recipes.GetEntryAsync(EntryId) : null;
+        ingredients = recipeEntry is null ? null : new EntryIngredients(recipeEntry);
+        error = null;
         loaded = true;
     }
 
@@ -61,7 +94,21 @@ else
 
     async Task SaveRecipeAsync((TimeOnly Time, RecipeAmount Amount) input)
     {
-        await Recipes.UpdateEntryAsync(EntryId, input.Time, input.Amount);
+        if (ingredients!.MissesAmount)
+        {
+            error = "Each food needs an amount.";
+            return;
+        }
+        error = null;
+        try
+        {
+            await Recipes.UpdateEntryAsync(EntryId, input.Time, input.Amount, ingredients.ToSave());
+        }
+        catch (InvalidRecipeException e)
+        {
+            error = e.Message;
+            return;
+        }
         Navigation.NavigateTo(DiaryUrls.Day(recipeEntry!.Date));
     }
 

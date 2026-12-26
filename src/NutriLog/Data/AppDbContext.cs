@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<RecipeIngredient> RecipeIngredients => Set<RecipeIngredient>();
     public DbSet<DiaryEntry> DiaryEntries => Set<DiaryEntry>();
     public DbSet<DiaryEntryNutrient> DiaryEntryNutrients => Set<DiaryEntryNutrient>();
+    public DbSet<DiaryEntryIngredient> DiaryEntryIngredients => Set<DiaryEntryIngredient>();
     public DbSet<NutrientTarget> NutrientTargets => Set<NutrientTarget>();
     public DbSet<DataImport> DataImports => Set<DataImport>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -86,6 +87,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne<Portion>().WithMany().HasForeignKey(x => new { x.PortionId, x.FoodId })
                 .HasPrincipalKey(x => new { x.Id, x.FoodId }).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Nutrients).WithOne().HasForeignKey(x => x.DiaryEntryId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Ingredients).WithOne().HasForeignKey(x => x.DiaryEntryId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_DiaryEntries_FoodOrRecipe", "(\"FoodId\" IS NULL) <> (\"RecipeId\" IS NULL)");
@@ -94,6 +96,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 t.HasCheckConstraint("CK_DiaryEntries_RecipeUnit", "\"RecipeId\" IS NULL OR \"QuantityUnit\" IN ('Servings', 'Grams')");
                 // For a food entry the comparison with NULL is NULL, which the check lets through.
                 t.HasCheckConstraint("CK_DiaryEntries_ServingGrams", "(\"ServingGrams\" IS NOT NULL) = (\"RecipeId\" IS NOT NULL) AND \"ServingGrams\" > 0");
+                t.HasCheckConstraint("CK_DiaryEntries_RecipeServings", "\"RecipeServings\" IS NULL OR (\"RecipeId\" IS NOT NULL AND \"RecipeServings\" > 0)");
                 t.HasCheckConstraint("CK_DiaryEntries_Quantity", "\"Quantity\" > 0");
             });
         });
@@ -103,6 +106,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => new { x.DiaryEntryId, x.NutrientId });
             e.HasOne<Nutrient>().WithMany().HasForeignKey(x => x.NutrientId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable(t => t.HasCheckConstraint("CK_DiaryEntryNutrients_PerServing", "\"PerServing\" >= 0"));
+        });
+
+        modelBuilder.Entity<DiaryEntryIngredient>(e =>
+        {
+            e.HasKey(x => new { x.DiaryEntryId, x.FoodId });
+            e.HasOne<Food>().WithMany().HasForeignKey(x => x.FoodId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_DiaryEntryIngredients_GramsOrLoggedGrams", "\"Grams\" IS NOT NULL OR \"LoggedGrams\" IS NOT NULL");
+                t.HasCheckConstraint("CK_DiaryEntryIngredients_Positive", "\"Grams\" > 0 AND \"LoggedGrams\" > 0");
+            });
         });
 
         modelBuilder.Entity<NutrientTarget>(e =>

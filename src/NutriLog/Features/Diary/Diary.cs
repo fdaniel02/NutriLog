@@ -33,13 +33,19 @@ public sealed class Diary(IDbContextFactory<AppDbContext> dbFactory, Clock clock
         var recipeIds = entries.Where(e => e.RecipeId != null).Select(e => e.RecipeId!.Value).Distinct().ToList();
         var recipeNames = await db.Recipes.Where(r => recipeIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
 
+        var editedIds = await db.DiaryEntryIngredients
+            .Where(i => i.Grams != i.LoggedGrams && db.DiaryEntries.Any(e => e.Id == i.DiaryEntryId && e.Date == date))
+            .Select(i => i.DiaryEntryId)
+            .ToHashSetAsync(cancellationToken);
+
         var items = entries.Select(e =>
         {
             if (e.RecipeId is { } recipeId)
             {
                 var recipeAmount = Recipes.Recipes.AmountOf(e);
                 return new DiaryItem(e.Id, e.TimeEaten, recipeNames[recipeId], recipeAmount.Logged,
-                    Recipes.Recipes.SnapshotOf(e).Nutrients(recipeAmount), new LoggedAmount(null, recipeId, e.Quantity, null, recipeAmount.Unit));
+                    Recipes.Recipes.SnapshotOf(e).Nutrients(recipeAmount), new LoggedAmount(null, recipeId, e.Quantity, null, recipeAmount.Unit),
+                    editedIds.Contains(e.Id));
             }
             var food = foods[e.FoodId!.Value];
             var amount = AmountOf(e);
@@ -163,10 +169,10 @@ public sealed class Diary(IDbContextFactory<AppDbContext> dbFactory, Clock clock
             .ToListAsync(cancellationToken);
         var now = time.GetUtcNow().UtcDateTime;
         // A copy is a new entry, so a recipe counts as it is now, not as it was on the day copied from.
-        var snapshots = await Recipes.Recipes.SnapshotsAsync(db,
+        var recipes = await Recipes.Recipes.LoadAsync(db,
             source.Where(e => e.RecipeId != null).Select(e => e.RecipeId!.Value).Distinct().ToList(), cancellationToken);
         db.DiaryEntries.AddRange(source.Select(e => e.RecipeId is { } recipeId
-            ? Recipes.Recipes.NewEntry(to, e.TimeEaten, recipeId, Recipes.Recipes.AmountOf(e), snapshots[recipeId], now)
+            ? Recipes.Recipes.NewEntry(to, e.TimeEaten, recipes[recipeId], Recipes.Recipes.AmountOf(e), now)
             : new DiaryEntry
             {
                 Date = to,

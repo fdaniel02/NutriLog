@@ -15,9 +15,12 @@ public class DiaryEntry
     // A recipe's weight per serving when it was logged, like its nutrients, so a later change to the recipe
     // doesn't change what grams of it amount to.
     public double? ServingGrams { get; set; }
+    // Null, and without Ingredients, for a recipe logged before entries kept them.
+    public double? RecipeServings { get; set; }
     public DateTime CreatedUtc { get; set; }
 
     public List<DiaryEntryNutrient> Nutrients { get; init; } = [];
+    public List<DiaryEntryIngredient> Ingredients { get; init; } = [];
 }
 
 public enum QuantityUnit

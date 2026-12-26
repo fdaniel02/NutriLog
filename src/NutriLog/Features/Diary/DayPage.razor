@@ -36,7 +36,7 @@
                 {
                     <li>
                         <a class="entry-link" href="@DiaryUrls.Entry(entry.Id)">
-                            <span class="entry-name">@entry.Name</span>
+                            <span class="entry-name">@entry.Name@if (entry.Edited) {<span class="entry-edited">edited</span>}</span>
                             <span class="entry-amount muted">@DiaryUrls.TimeOfDay(entry.Time) · @entry.Amount</span>
                             <span class="entry-macros muted">@NutrientFormat.Macros(entry.Nutrients)</span>
                             <span class="entry-energy">@NutrientFormat.WithUnit(entry.Nutrients[Nutrients.Energy], "kcal")</span>

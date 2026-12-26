@@ -63,6 +63,25 @@ public class DiaryPagesTests(PostgresFixture postgres) : BunitContext
     }
 
     [Fact]
+    public async Task The_day_marks_a_recipe_entry_with_edited_foods()
+    {
+        var data = await SetUpAsync();
+        var recipes = Services.GetRequiredService<NutriLog.Features.Recipes.IRecipes>();
+        var bread = await data.AddFoodAsync("Bread", DiaryData.Macros(250, 9, 45, 3));
+        var butter = await data.AddFoodAsync("Butter", DiaryData.Macros(740, 0, 0, 82));
+        var id = await recipes.CreateAsync(new("Toast", 1, [new(bread.Id, 70), new(butter.Id, 10)]), Token);
+        var one = NutriLog.Features.Recipes.RecipeAmount.InServings(1);
+        await recipes.LogAsync(Today, new TimeOnly(8, 0), id, one, Token);
+        var edited = await recipes.LogAsync(Today, DiaryData.Noon, id, one, Token);
+        await recipes.UpdateEntryAsync(edited, DiaryData.Noon, one, [new(bread.Id, 70)], Token);
+
+        var page = Render<DayPage>();
+
+        page.WaitForElement(".entry-link");
+        Assert.Equal([null, "edited"], page.FindAll(".entry-link").Select(l => l.QuerySelector(".entry-edited")?.TextContent));
+    }
+
+    [Fact]
     public async Task The_day_follows_the_date_in_the_url()
     {
         await SetUpAsync("?date=2026-11-18");

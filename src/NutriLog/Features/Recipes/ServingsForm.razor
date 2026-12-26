@@ -24,7 +24,11 @@
             </label>
         }
     </div>
-    @if (Amount is { } amount)
+    @if (Snapshot.ServingGrams <= 0)
+    {
+        <p class="amount-preview muted">Add at least one food.</p>
+    }
+    else if (Amount is { } amount)
     {
         var totals = Snapshot.Nutrients(amount);
         <p class="amount-preview">
@@ -39,12 +43,13 @@
     {
         <p class="amount-preview muted">Enter an amount above 0.</p>
     }
+    @Ingredients
     <div class="form-actions">
         <button type="submit" class="button primary" disabled="@(!CanSubmit)">@SubmitLabel</button>
         @ChildContent
     </div>
 </form>
-@if (Amount is { } shown)
+@if (Snapshot.ServingGrams > 0 && Amount is { } shown)
 {
     <NutritionCard Totals="Snapshot.Nutrients(shown)" Caption="@Snapshot.Describe(shown)" />
 }
@@ -76,6 +81,9 @@
     public EventCallback<(TimeOnly Time, RecipeAmount Amount)> OnSubmit { get; set; }
 
     [Parameter]
+    public RenderFragment? Ingredients { get; set; }
+
+    [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
     double? quantity;
@@ -99,7 +107,7 @@
     // Keeps the amount the same when only its unit changes.
     void ConvertQuantity()
     {
-        if (quantity is not { } q || q <= 0 || !double.IsFinite(q))
+        if (quantity is not { } q || q <= 0 || !double.IsFinite(q) || Snapshot.ServingGrams <= 0)
             return;
         quantity = unit == RecipeUnit.Grams
             ? Math.Round(q * Snapshot.ServingGrams)

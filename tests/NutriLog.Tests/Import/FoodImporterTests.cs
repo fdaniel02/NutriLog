@@ -159,6 +159,23 @@ public sealed class FoodImporterTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_food_only_an_entrys_recipe_uses_stays()
+    {
+        await importer.ImportAsync(Nevo(Food("1"), Food("2", "Pear")), Ct);
+        var recipe = new Recipe { Name = "Jam", Servings = 10, Ingredients = [new RecipeIngredient { FoodId = await FoodIdAsync("1"), Grams = 500 }] };
+        await AddAsync(recipe);
+        await AddAsync(new DiaryEntry
+        {
+            Date = new DateOnly(2026, 11, 22), RecipeId = recipe.Id, Quantity = 1, QuantityUnit = QuantityUnit.Servings, ServingGrams = 50, RecipeServings = 10,
+            Ingredients = [new DiaryEntryIngredient { FoodId = await FoodIdAsync("2"), Grams = 500 }],
+        });
+
+        var result = await importer.ImportAsync(Nevo(Food("1")), Ct);
+
+        Assert.Equal((0, 1), (result.Removed, result.Kept));
+    }
+
+    [Fact]
     public async Task Other_sources_are_left_alone()
     {
         await importer.ImportAsync(new ImportedDataset(FoodSource.UsdaSrLegacy, "2018-04", [Food("1")]), Ct);
