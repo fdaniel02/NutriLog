@@ -103,7 +103,7 @@ public class EditFoodPageTests(PostgresFixture postgres) : BunitContext
         var bread = await data.AddFoodAsync("Bread", DiaryData.Macros(250, 9, 45, 3));
         var page = Render<AddPage>();
         page.WaitForElement(".search");
-        Assert.Contains(BarcodeUrls.Scan(Today), page.FindAll(".add-link").Select(a => a.GetAttribute("href")));
+        Assert.Equal(BarcodeUrls.Scan(Today), page.Find(".scan-button").GetAttribute("href"));
 
         Navigation.NavigateTo(DiaryUrls.Add(Today, id));
         page.WaitForAssertion(() =>

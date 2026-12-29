@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NutriLog.Data;
+using NutriLog.Features.Barcode;
 using NutriLog.Features.Diary;
 using NutriLog.Features.Foods;
 using NutriLog.Features.Targets;
@@ -59,7 +60,20 @@ public class DiaryPagesTests(PostgresFixture postgres) : BunitContext
         var add = Assert.Single(page.FindAll(".add-link"));
         Assert.Equal("+ Add food or recipe", add.TextContent);
         Assert.Equal(DiaryUrls.Add(Today), add.GetAttribute("href"));
+        Assert.Equal(["add-link", "entries"], page.Find(".day-entries").Children.Select(c => c.ClassName));
         Assert.Equal(DiaryUrls.Day(Today.AddDays(-1)), page.Find("a[aria-label='Previous day']").GetAttribute("href"));
+    }
+
+    [Fact]
+    public async Task An_empty_day_has_only_the_link_to_add_food()
+    {
+        await SetUpAsync();
+
+        var page = Render<DayPage>();
+
+        page.WaitForElement(".day-entries");
+        var add = Assert.Single(page.Find(".day-entries").Children);
+        Assert.Equal(DiaryUrls.Add(Today), add.GetAttribute("href"));
     }
 
     [Fact]
@@ -131,6 +145,21 @@ public class DiaryPagesTests(PostgresFixture postgres) : BunitContext
         page.Find(".copy .button").Click();
 
         page.WaitForAssertion(() => Assert.Equal("Nothing to copy on Yesterday.", page.Find(".copy-message").TextContent));
+    }
+
+    [Fact]
+    public async Task Scanning_a_barcode_is_an_icon_button_next_to_the_search_box()
+    {
+        await SetUpAsync("add?date=2026-11-22");
+
+        var page = Render<AddPage>();
+
+        page.WaitForElement(".search");
+        var scan = page.Find("input[type=search]").NextElementSibling!;
+        Assert.Equal(BarcodeUrls.Scan(Today), scan.GetAttribute("href"));
+        Assert.Equal("Scan a barcode", scan.GetAttribute("aria-label"));
+        Assert.Equal("", scan.TextContent.Trim());
+        Assert.NotNull(scan.QuerySelector("svg"));
     }
 
     [Fact]
@@ -515,7 +544,7 @@ public class DiaryPagesTests(PostgresFixture postgres) : BunitContext
 
         page.Find("input[type=search]").Input("xyz");
         page.WaitForAssertion(() => Assert.Equal(notFound, page.Find(".search-hint").TextContent));
-        Assert.Equal(2, page.FindAll(".add-link").Count);
+        Assert.Equal("+ New food from a label", Assert.Single(page.FindAll(".add-link")).TextContent);
     }
 
     [Fact]

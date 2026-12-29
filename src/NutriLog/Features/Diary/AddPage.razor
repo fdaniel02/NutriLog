@@ -32,8 +32,15 @@ else if (food is not null)
 else
 {
     <section class="card search">
-        <input type="search" class="search-input" placeholder="Search foods" aria-label="Search foods" autocomplete="off"
-               @bind="query" @bind:event="oninput" @bind:after="SearchAsync" />
+        <div class="search-row">
+            <input type="search" class="search-input" placeholder="Search foods" aria-label="Search foods" autocomplete="off"
+                   @bind="query" @bind:event="oninput" @bind:after="SearchAsync" />
+            <a class="button scan-button" href="@BarcodeUrls.Scan(date)" aria-label="Scan a barcode" title="Scan a barcode">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13.5 8v8M17 8v8" />
+                </svg>
+            </a>
+        </div>
         <div class="tabs" role="group" aria-label="Search in">
             @foreach (var option in Enum.GetValues<Tab>())
             {
@@ -73,7 +80,6 @@ else
         {
             <p class="muted search-hint">@NothingFound</p>
         }
-        <a class="add-link" href="@BarcodeUrls.Scan(date)">+ Scan a barcode</a>
         <a class="add-link" href="@DiaryUrls.NewFood(date)">+ New food from a label</a>
     </section>
 }

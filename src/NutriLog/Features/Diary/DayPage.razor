@@ -29,6 +29,7 @@
     }
 
     <section class="card day-entries" aria-label="Entries">
+        <a class="add-link" href="@DiaryUrls.Add(date)">+ Add food or recipe</a>
         @if (day.Entries.Count > 0)
         {
             <ul class="entries">
@@ -46,7 +47,6 @@
                 }
             </ul>
         }
-        <a class="add-link" href="@DiaryUrls.Add(date)">+ Add food or recipe</a>
     </section>
 
     <details class="card copy">
