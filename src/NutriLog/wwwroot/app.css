@@ -76,6 +76,7 @@ summary { cursor:pointer; }
 
 .day-entries { display:flex; flex-direction:column; gap:8px; }
 .entries, .matches { list-style:none; margin:0; padding:0; }
+.day-entries .entries { border-top:1px solid var(--line); }
 .entries li + li, .matches li + li { border-top:1px solid var(--line); }
 .entries li { display:flex; align-items:center; gap:8px; }
 .entry-link { flex:1; min-width:0; display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:2px 12px; padding:10px 0; color:var(--text); text-decoration:none; }
@@ -91,6 +92,10 @@ summary { cursor:pointer; }
 .copy-message { margin:12px 0 0; }
 
 .search { display:flex; flex-direction:column; gap:8px; }
+.search-row { display:flex; gap:8px; }
+.search-row input { flex:1; }
+.scan-button { flex:none; width:44px; padding:0; }
+.scan-button svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; }
 .search-hint { margin:0; font-size:0.85rem; }
 .tabs { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); border-bottom:1px solid var(--line); }
 .tab { min-height:44px; padding:8px; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; background:none; color:var(--muted); font:inherit; cursor:pointer; }
